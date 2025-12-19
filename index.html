@@ -1,0 +1,1604 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>PLAS WMS - Enterprise Suite (Cloud Sync)</title>
+    
+    <!-- Fonts: Inter & Sarabun for Modern Look -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Sarabun:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    
+    <!-- Tailwind CSS (CDN) -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Phosphor Icons -->
+    <script src="https://unpkg.com/@phosphor-icons/web"></script>
+
+    <!-- Tailwind Config for Custom Colors/Fonts -->
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Sarabun', 'sans-serif'],
+                        display: ['Inter', 'sans-serif'],
+                    },
+                    colors: {
+                        brand: { 50: '#eff6ff', 100: '#dbeafe', 500: '#3b82f6', 600: '#2563eb', 700: '#1d4ed8', 900: '#1e3a8a' },
+                        topup: { 50: '#f0fdfa', 100: '#ccfbf1', 500: '#14b8a6', 600: '#0d9488', 700: '#0f766e' }, // Teal
+                        move: { 50: '#f5f3ff', 100: '#ede9fe', 500: '#8b5cf6', 600: '#7c3aed', 700: '#6d28d9' }, // Violet for Move
+                        surface: '#f8fafc',
+                    },
+                    boxShadow: {
+                        'soft': '0 4px 20px -2px rgba(0, 0, 0, 0.05)',
+                        'glow': '0 0 15px rgba(37, 99, 235, 0.3)',
+                    },
+                    animation: {
+                        'bounce-slow': 'bounce 2s infinite',
+                        'pulse-fast': 'pulse 1.5s cubic-bezier(0.4, 0, 0.6, 1) infinite',
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        /* Custom Styles & Animations */
+        body { 
+            -webkit-tap-highlight-color: transparent; 
+            overscroll-behavior-y: none;
+            background-color: #f1f5f9;
+        }
+
+        /* Glassmorphism Utilities */
+        .glass {
+            background: rgba(255, 255, 255, 0.95);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+        }
+
+        /* Interactive Element Animations */
+        .btn-press {
+            transition: transform 0.1s cubic-bezier(0.4, 0, 0.2, 1), background-color 0.2s;
+        }
+        .btn-press:active {
+            transform: scale(0.96);
+        }
+
+        /* Staggered List Animation */
+        @keyframes slide-up-fade {
+            from { opacity: 0; transform: translateY(20px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .item-enter {
+            animation: slide-up-fade 0.4s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+            opacity: 0; 
+        }
+
+        /* Modal Animation */
+        @keyframes modal-pop {
+            0% { opacity: 0; transform: scale(0.95) translateY(10px); }
+            100% { opacity: 1; transform: scale(1) translateY(0); }
+        }
+        .modal-animate {
+            animation: modal-pop 0.3s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+        }
+
+        /* Custom Scrollbar */
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .custom-scroll::-webkit-scrollbar { width: 5px; }
+        .custom-scroll::-webkit-scrollbar-track { background: transparent; }
+        .custom-scroll::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 10px; }
+
+        /* Utilities */
+        .safe-pb { padding-bottom: env(safe-area-inset-bottom); }
+        .font-num { font-feature-settings: "tnum"; font-variant-numeric: tabular-nums; }
+        
+        /* High Contrast Helper */
+        .text-high-contrast { color: #0f172a; } /* Slate-900 */
+        
+        /* Loading Spinner */
+        .spinner {
+            border: 3px solid rgba(0, 0, 0, 0.1);
+            border-radius: 50%;
+            border-top: 3px solid #3b82f6;
+            width: 30px;
+            height: 30px;
+            animation: spin 1s linear infinite;
+        }
+        
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+        
+        /* Debounced search styling */
+        .search-loading {
+            background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20' viewBox='0 0 24 24' fill='none' stroke='%236b7280' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='23 4 23 10 17 10'%3E%3C/polyline%3E%3Cpath d='M20.49 15a9 9 0 1 1-2.12-9.36L23 10'%3E%3C/path%3E%3C/svg%3E");
+            background-repeat: no-repeat;
+            background-position: right 10px center;
+            padding-right: 40px;
+        }
+    </style>
+</head>
+<body class="h-[100dvh] w-full overflow-hidden text-slate-900 antialiased selection:bg-brand-500 selection:text-white">
+
+    <!-- Loading Overlay -->
+    <div id="loading-overlay" class="fixed inset-0 z-[100] bg-slate-900/80 backdrop-blur-sm flex items-center justify-center hidden">
+        <div class="bg-white rounded-2xl p-8 flex flex-col items-center shadow-2xl">
+            <div class="spinner mb-4"></div>
+            <p id="loading-text" class="text-slate-700 font-bold">Connecting to Server...</p>
+        </div>
+    </div>
+
+    <!-- Toast Container -->
+    <div id="toast-container" class="fixed top-4 left-0 right-0 z-[200] flex flex-col items-center gap-2 px-4 pointer-events-none transition-all"></div>
+
+    <!-- RIDER ALERT (Persistent Job Notification) -->
+    <div id="rider-job-alert" class="fixed bottom-24 right-4 z-[100] hidden flex-col items-end pointer-events-auto">
+        <div class="bg-topup-600 text-white p-4 rounded-2xl shadow-xl shadow-topup-500/40 animate-bounce-slow cursor-pointer flex items-center gap-3 border-2 border-white max-w-[300px]" onclick="window.app.scrollToTopUp()">
+            <div class="w-10 h-10 rounded-full bg-white/20 flex items-center justify-center animate-pulse">
+                <i class="ph ph-bell-ringing text-2xl"></i>
+            </div>
+            <div>
+                <div class="font-bold text-lg leading-tight">มีงานเติมของใหม่!</div>
+                <div class="text-xs text-topup-100 mt-0.5">รอคนกดรับงาน...</div>
+            </div>
+            <span id="alert-count" class="bg-red-500 text-white text-xs font-bold px-2 py-1 rounded-full shadow-sm min-w-[24px] text-center">1</span>
+        </div>
+    </div>
+
+    <!-- ================= 1. LOGIN SCREEN ================= -->
+    <div id="screen-auth" class="fixed inset-0 z-50 bg-slate-900 flex flex-col items-center justify-center p-6 relative overflow-hidden">
+        <!-- Decoration BG -->
+        <div class="absolute top-0 left-0 w-full h-full opacity-20 pointer-events-none">
+            <div class="absolute top-[-10%] right-[-10%] w-96 h-96 bg-brand-500 rounded-full blur-[100px]"></div>
+            <div class="absolute bottom-[-10%] left-[-10%] w-96 h-96 bg-purple-500 rounded-full blur-[100px]"></div>
+        </div>
+
+        <button onclick="window.app.openSettings()" class="absolute top-6 right-6 text-slate-400 hover:text-white transition-colors p-4 bg-white/5 rounded-full backdrop-blur-sm z-10 btn-press">
+            <i class="ph ph-gear-six text-3xl"></i>
+        </button>
+
+        <div class="relative z-10 text-center mb-10 modal-animate">
+            <div class="w-24 h-24 bg-gradient-to-tr from-brand-500 to-purple-600 rounded-3xl mx-auto mb-6 flex items-center justify-center shadow-glow">
+                <i class="ph ph-cloud-check text-5xl text-white"></i>
+            </div>
+            <h1 class="text-white text-5xl font-display font-bold tracking-tight mb-2">PLAS <span class="text-brand-400">Cloud</span></h1>
+            <p class="text-slate-300 text-lg font-light tracking-wide uppercase">Real-time WMS</p>
+        </div>
+
+        <div id="auth-user-list" class="w-full max-w-sm grid grid-cols-2 gap-4 mb-8 relative z-10">
+            <!-- Users injected here -->
+        </div>
+
+        <div class="w-full max-w-sm border-t border-slate-700/50 pt-6 relative z-10">
+            <button onclick="window.app.login('Admin')" class="btn-press w-full bg-slate-800 text-white border border-slate-700 rounded-2xl h-16 text-xl font-bold shadow-lg flex items-center justify-center gap-3 hover:bg-slate-700 hover:border-slate-600 transition-all">
+                <i class="ph ph-shield-check text-brand-400 text-2xl"></i> 
+                <span id="auth-admin-name">Admin Access</span>
+            </button>
+        </div>
+    </div>
+
+    <!-- ================= 2. USER SCREEN ================= -->
+    <div id="screen-user" class="hidden flex-1 flex flex-col h-full bg-slate-50">
+        <!-- Header -->
+        <header class="glass sticky top-0 z-30 px-4 py-4 flex justify-between items-center border-b border-slate-200/60 shadow-sm">
+            <div class="flex items-center gap-4">
+                <div class="bg-gradient-to-br from-brand-600 to-brand-700 text-white p-3 rounded-xl shadow-md shadow-brand-500/20">
+                    <i class="ph ph-package text-2xl"></i>
+                </div>
+                <div>
+                    <h1 class="text-lg font-bold text-slate-900 leading-tight">รายการสินค้า</h1>
+                    <p id="user-role-display" class="text-slate-600 text-sm font-display font-bold bg-slate-200 px-2 py-0.5 rounded inline-block mt-1">User: ...</p>
+                </div>
+            </div>
+            <button onclick="window.app.logout()" class="btn-press bg-white text-red-600 border-2 border-red-100 px-4 py-2 rounded-xl text-base font-bold shadow-sm flex items-center gap-2 hover:bg-red-50">
+                <i class="ph ph-sign-out text-xl"></i> ออก
+            </button>
+        </header>
+        
+        <!-- Tabs -->
+        <nav class="bg-white px-4 pt-2 shadow-soft z-20 shrink-0">
+            <div class="flex gap-2 overflow-x-auto no-scrollbar pb-2">
+                <button id="tab-pending" onclick="window.app.switchTab('pending')" class="flex-1 min-w-[100px] py-3 px-2 border-b-4 font-bold text-sm md:text-base flex justify-center items-center gap-1 transition-all whitespace-nowrap text-brand-700 border-brand-600 bg-brand-50/50 rounded-t-lg">
+                    <i class="ph ph-arrow-fat-line-down text-lg"></i> รับเข้า <span id="badge-pending" class="bg-brand-600 text-white text-[10px] px-1.5 py-0.5 rounded-full shadow-sm">0</span>
+                </button>
+                <button id="tab-topup" onclick="window.app.switchTab('topup')" class="flex-1 min-w-[100px] py-3 px-2 border-b-4 border-transparent font-bold text-sm md:text-base flex justify-center items-center gap-1 text-slate-500 hover:text-topup-600 transition-all whitespace-nowrap">
+                    <i class="ph ph-arrow-fat-line-up text-lg"></i> เติมของ <span id="badge-topup" class="bg-topup-500 text-white text-[10px] px-1.5 py-0.5 rounded-full shadow-sm hidden">0</span>
+                </button>
+                <button id="tab-move" onclick="window.app.switchTab('move')" class="flex-1 min-w-[100px] py-3 px-2 border-b-4 border-transparent font-bold text-sm md:text-base flex justify-center items-center gap-1 text-slate-500 hover:text-move-600 transition-all whitespace-nowrap">
+                    <i class="ph ph-arrows-left-right text-lg"></i> ย้ายของ
+                </button>
+                <button id="tab-issues" onclick="window.app.switchTab('issues')" class="flex-1 min-w-[90px] py-3 px-2 border-b-4 border-transparent font-bold text-sm md:text-base flex justify-center items-center gap-1 text-slate-500 hover:text-orange-600 transition-all whitespace-nowrap">
+                    <i class="ph ph-warning-circle text-lg"></i> ปัญหา
+                </button>
+                <button id="tab-history" onclick="window.app.switchTab('history')" class="flex-1 min-w-[90px] py-3 px-2 border-b-4 border-transparent font-bold text-sm md:text-base flex justify-center items-center gap-1 text-slate-500 hover:text-slate-800 transition-all whitespace-nowrap">
+                    <i class="ph ph-clock-counter-clockwise text-lg"></i> ประวัติ
+                </button>
+            </div>
+        </nav>
+
+        <!-- Search Bar -->
+        <div id="search-container" class="px-4 py-4 bg-white border-b border-slate-200/50 sticky top-[76px] z-10 transition-all">
+            <div class="relative group">
+                <div class="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none">
+                    <i class="ph ph-magnifying-glass text-slate-400 text-2xl group-focus-within:text-brand-600 transition-colors"></i>
+                </div>
+                <input type="text" id="inp-search" oninput="window.app.handleSearch(this.value)" class="block w-full pl-12 pr-12 py-4 bg-slate-100 border-2 border-transparent rounded-2xl text-xl font-bold text-slate-900 placeholder-slate-400 focus:bg-white focus:border-brand-500 focus:ring-0 transition-all shadow-inner" placeholder="ค้นหา (รหัส/ชื่อ/Batch)...">
+                <div id="btn-clear-search" onclick="window.app.clearSearch()" class="absolute inset-y-0 right-0 pr-4 flex items-center cursor-pointer hidden text-slate-400 hover:text-slate-600 btn-press">
+                    <i class="ph ph-x-circle-fill text-2xl"></i>
+                </div>
+            </div>
+        </div>
+
+        <!-- Main Content -->
+        <main class="flex-1 overflow-y-auto custom-scroll w-full max-w-5xl mx-auto relative bg-slate-100">
+            <!-- View: Receiving -->
+            <div id="view-pending" class="p-5 pb-32 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5"></div>
+            
+            <!-- View: Top Up -->
+            <div id="view-topup" class="hidden p-5 pb-32 space-y-6">
+                <div>
+                    <h3 class="font-bold text-topup-700 text-lg mb-3 flex items-center gap-2"><i class="ph ph-broadcast"></i> งานรอคนรับ (Available)</h3>
+                    <div id="topup-list-open" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
+                </div>
+                <div>
+                    <h3 class="font-bold text-slate-700 text-lg mb-3 flex items-center gap-2 border-t pt-4"><i class="ph ph-activity"></i> สถานะการทำงาน (Work Status)</h3>
+                    <div id="topup-list-active" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
+                </div>
+            </div>
+
+            <!-- View: Move -->
+            <div id="view-move" class="hidden p-5 pb-32 space-y-6">
+                <div class="bg-white p-6 rounded-2xl shadow-sm border border-slate-200 text-center">
+                    <div class="mb-4 text-slate-500 text-sm">ต้องการย้ายสินค้า / เปลี่ยน Location ใช่ไหม?</div>
+                    <button onclick="window.app.openCreateMoveModal()" class="btn-press bg-move-600 text-white w-full md:w-auto px-8 py-4 rounded-xl font-bold text-lg shadow-lg shadow-move-200 flex items-center justify-center gap-2 mx-auto">
+                        <i class="ph ph-plus-circle text-2xl"></i> บันทึกการย้าย (Record Move)
+                    </button>
+                </div>
+                <div>
+                    <h3 class="font-bold text-move-700 text-lg mb-3 flex items-center gap-2"><i class="ph ph-list-dashes"></i> รายการแจ้งย้าย (Move Requests)</h3>
+                    <div id="move-list-container" class="grid grid-cols-1 gap-4"></div>
+                </div>
+            </div>
+
+            <!-- View: Issues -->
+            <div id="view-issues" class="hidden p-5 pb-32 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5"></div>
+            
+            <!-- View: History -->
+            <div id="view-history" class="hidden p-5 pb-32 max-w-2xl mx-auto space-y-4">
+                 <div class="flex gap-2 mb-4 overflow-x-auto no-scrollbar">
+                     <button onclick="window.app.filterHistory('all')" id="h-btn-all" class="px-4 py-2 rounded-full bg-slate-800 text-white font-bold text-sm shadow-md whitespace-nowrap">ทั้งหมด</button>
+                     <button onclick="window.app.filterHistory('receive')" id="h-btn-receive" class="px-4 py-2 rounded-full bg-white border border-slate-200 text-slate-600 font-bold text-sm whitespace-nowrap">รับเข้า (Inbound)</button>
+                     <button onclick="window.app.filterHistory('topup')" id="h-btn-topup" class="px-4 py-2 rounded-full bg-white border border-slate-200 text-slate-600 font-bold text-sm whitespace-nowrap">เติมของ (Top Up)</button>
+                     <button onclick="window.app.filterHistory('move')" id="h-btn-move" class="px-4 py-2 rounded-full bg-white border border-slate-200 text-slate-600 font-bold text-sm whitespace-nowrap">ย้ายของ (Move)</button>
+                 </div>
+                <div id="history-list-content"></div>
+            </div>
+        </main>
+    </div>
+
+    <!-- ================= 3. ADMIN SCREEN ================= -->
+    <div id="screen-admin" class="hidden flex-1 flex flex-col h-full bg-slate-50">
+        <header class="bg-white border-b border-slate-200 px-6 py-4 flex justify-between items-center shadow-sm shrink-0 z-20">
+            <div class="flex items-center gap-4">
+                <div class="bg-slate-800 text-white p-2.5 rounded-xl shadow-lg shadow-slate-500/20">
+                    <i class="ph ph-desktop text-2xl"></i>
+                </div>
+                <div>
+                    <h1 class="font-display font-bold text-xl text-slate-800">Admin Console</h1>
+                    <div class="flex items-center gap-2">
+                        <span class="relative flex h-2 w-2">
+                          <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+                          <span class="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
+                        </span>
+                        <span class="text-xs text-slate-500 font-medium">Cloud Connected</span>
+                    </div>
+                </div>
+            </div>
+            <div class="flex items-center gap-3">
+                <button onclick="window.app.openCreateTopUpModal()" class="btn-press bg-topup-50 text-topup-700 border border-topup-200 px-4 py-2.5 rounded-xl font-bold text-sm shadow-sm flex items-center gap-2 hover:bg-topup-100">
+                    <i class="ph ph-plus-circle text-lg"></i> เปิดงาน Top Up
+                </button>
+                <div class="h-8 w-px bg-slate-200 mx-1"></div>
+                <button onclick="window.app.exportData()" class="btn-press bg-brand-50 text-brand-700 border border-brand-200 px-4 py-2.5 rounded-xl font-bold text-sm shadow-sm flex items-center gap-2 hover:bg-brand-100">
+                    <i class="ph ph-download-simple text-lg"></i> CSV
+                </button>
+                <button onclick="window.app.openImportModal()" class="btn-press bg-white border border-slate-200 text-slate-700 px-4 py-2.5 rounded-xl font-bold text-sm shadow-sm flex items-center gap-2 hover:bg-slate-50">
+                    <i class="ph ph-file-csv text-lg text-emerald-500"></i> Import
+                </button>
+                <button onclick="window.app.logout()" class="btn-press bg-red-50 text-red-600 px-4 py-2.5 rounded-xl font-bold text-sm flex items-center gap-2 hover:bg-red-100">
+                    <i class="ph ph-power text-lg"></i>
+                </button>
+            </div>
+        </header>
+        
+        <nav class="bg-white px-6 border-b border-slate-200 flex gap-8 shrink-0 overflow-x-auto no-scrollbar">
+            <button id="adm-tab-actions" onclick="window.app.switchAdminTab('actions')" class="py-4 font-bold text-sm border-b-2 border-slate-800 text-slate-800 flex items-center gap-2 shrink-0 transition-all">
+                <i class="ph ph-bell-ringing text-lg"></i> สิ่งที่ต้องทำ <span id="badge-adm-total" class="bg-red-500 text-white text-[10px] px-1.5 py-0.5 rounded-full hidden">0</span>
+            </button>
+            <button id="adm-tab-monitor" onclick="window.app.switchAdminTab('monitor')" class="py-4 font-bold text-sm border-b-2 border-transparent text-slate-500 hover:text-slate-800 flex items-center gap-2 shrink-0 transition-all">
+                <i class="ph ph-chart-line-up text-lg"></i> ติดตามสถานะ
+            </button>
+            <button id="adm-tab-history" onclick="window.app.switchAdminTab('history')" class="py-4 font-bold text-sm border-b-2 border-transparent text-slate-500 hover:text-slate-800 flex items-center gap-2 shrink-0 transition-all">
+                <i class="ph ph-clock text-lg"></i> ประวัติทั้งหมด
+            </button>
+        </nav>
+
+        <main class="flex-1 overflow-hidden p-6 w-full max-w-7xl mx-auto bg-slate-50/50">
+            <!-- Admin Actions View -->
+            <div id="admin-view-actions" class="h-full grid grid-cols-1 lg:grid-cols-2 gap-6">
+                <div class="flex flex-col bg-white rounded-2xl border border-slate-200 shadow-soft overflow-hidden h-full">
+                    <div class="p-4 border-b border-slate-100 flex justify-between items-center bg-gradient-to-r from-amber-50 to-white">
+                        <h2 class="font-bold text-amber-800 flex items-center gap-2"><i class="ph ph-hand-waving text-xl"></i> คำร้องขอ Location</h2>
+                        <span id="badge-req" class="bg-amber-100 text-amber-800 px-2 py-0.5 rounded-lg text-xs font-bold">0</span>
+                    </div>
+                    <div id="admin-list-req" class="flex-1 overflow-y-auto p-4 space-y-3 bg-slate-50/30 custom-scroll"></div>
+                </div>
+                <div class="flex flex-col bg-white rounded-2xl border border-slate-200 shadow-soft overflow-hidden h-full">
+                    <div class="p-4 border-b border-slate-100 flex justify-between items-center bg-gradient-to-r from-orange-50 to-white">
+                        <h2 class="font-bold text-orange-800 flex items-center gap-2"><i class="ph ph-warning-octagon text-xl"></i> แจ้งปัญหา</h2>
+                        <span id="badge-issue" class="bg-orange-100 text-orange-800 px-2 py-0.5 rounded-lg text-xs font-bold">0</span>
+                    </div>
+                    <div id="admin-list-issue" class="flex-1 overflow-y-auto p-4 space-y-3 bg-slate-50/30 custom-scroll"></div>
+                </div>
+            </div>
+
+            <!-- Admin Monitor View -->
+            <div id="admin-view-monitor" class="hidden h-full flex flex-col bg-white rounded-2xl border border-slate-200 shadow-soft overflow-hidden">
+                <div class="p-2 border-b border-slate-100 flex gap-2 bg-slate-50/50">
+                    <button onclick="window.app.filterMonitor('active')" id="mon-btn-active" class="flex-1 py-2.5 rounded-xl font-bold text-sm bg-white text-brand-600 shadow-sm border border-slate-200 transition-all">กำลังดำเนินการ (Active)</button>
+                    <button onclick="window.app.filterMonitor('done')" id="mon-btn-done" class="flex-1 py-2.5 rounded-xl font-bold text-sm text-slate-500 hover:bg-white hover:shadow-sm transition-all">เสร็จสิ้น (Done)</button>
+                </div>
+                <div id="admin-monitor-container" class="flex-1 overflow-y-auto p-4 space-y-4 custom-scroll"></div>
+            </div>
+
+            <!-- Admin History View -->
+            <div id="admin-view-history" class="hidden h-full flex flex-col bg-white rounded-2xl border border-slate-200 shadow-soft overflow-hidden">
+                <div id="admin-history-container" class="flex-1 overflow-y-auto p-4 space-y-4 custom-scroll"></div>
+            </div>
+        </main>
+    </div>
+
+    <!-- ================= 4. MODALS (Structure Preserved) ================= -->
+    <div id="modal-backdrop" class="fixed inset-0 z-[40] bg-slate-900/60 backdrop-blur-sm hidden transition-opacity opacity-0" aria-hidden="true"></div>
+
+    <!-- Detail Modal -->
+    <div id="modal-detail" class="fixed inset-x-0 bottom-0 md:inset-0 z-[50] flex items-end md:items-center justify-center pointer-events-none hidden">
+        <div class="bg-white w-full md:max-w-lg md:rounded-3xl rounded-t-3xl shadow-2xl pointer-events-auto flex flex-col max-h-[95vh] md:max-h-[90vh] modal-animate overflow-hidden">
+            <div class="bg-slate-900 text-white p-5 pt-6 flex justify-between items-start shrink-0 relative overflow-hidden">
+                <div class="absolute -top-10 -right-10 w-32 h-32 bg-brand-500 rounded-full blur-[50px] opacity-30 pointer-events-none"></div>
+                <div class="relative z-10 w-full">
+                    <div class="flex justify-between items-center mb-3">
+                        <div class="flex items-center gap-2">
+                            <span class="text-xs font-bold bg-white/10 px-2 py-1 rounded text-slate-200 uppercase tracking-wider">รายละเอียด</span>
+                            <div id="m-urgent-badge" class="hidden flex items-center gap-1 bg-red-500 text-white text-xs font-bold px-2 py-1 rounded-full animate-pulse">
+                                <i class="ph ph-fire-fill"></i> ด่วน!
+                            </div>
+                        </div>
+                        <button onclick="window.app.closeModal('modal-detail')" class="w-10 h-10 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center transition-colors">
+                            <i class="ph ph-x text-2xl"></i>
+                        </button>
+                    </div>
+                    <h2 class="font-display font-bold text-3xl leading-tight break-words pr-2" id="m-item-code">--</h2>
+                    <p class="text-slate-300 text-lg mt-1" id="m-item-desc">--</p>
+                </div>
+            </div>
+            <div class="flex-1 overflow-y-auto p-6 bg-slate-50 space-y-6 custom-scroll pb-36">
+                <div class="grid grid-cols-2 gap-4">
+                    <div class="bg-white p-4 rounded-2xl border-2 border-slate-200 shadow-sm col-span-1">
+                        <span class="text-xs text-slate-500 font-bold uppercase block mb-1">จำนวน (Qty)</span>
+                        <span id="m-item-qty" class="text-4xl font-display font-bold text-brand-700 font-num">--</span>
+                    </div>
+                    <div class="bg-white p-4 rounded-2xl border-2 border-slate-200 shadow-sm col-span-1">
+                        <span class="text-xs text-slate-500 font-bold uppercase block mb-1">Location เดิม</span>
+                        <span id="m-old-loc" class="text-3xl font-display font-bold text-slate-800 font-num">--</span>
+                    </div>
+                    <div class="bg-white p-4 rounded-2xl border-2 border-slate-200 shadow-sm col-span-2">
+                        <span class="text-xs text-slate-500 font-bold uppercase block">ข้อมูลเพิ่มเติม (PO / Item Number)</span>
+                        <div class="text-lg font-bold text-slate-700 font-display mt-1"><span id="m-item-po">--</span> <span class="text-slate-300 mx-2">|</span> <span id="m-item-comp">--</span></div>
+                    </div>
+                </div>
+                <div id="shared-input-area" class="bg-white p-5 rounded-3xl border-2 border-brand-200 shadow-md relative overflow-hidden group focus-within:ring-4 focus-within:ring-brand-100 focus-within:border-brand-500 transition-all">
+                    <div class="flex justify-between items-center mb-3">
+                        <label class="text-sm font-bold text-brand-700 uppercase flex items-center gap-1"><i class="ph ph-map-pin text-xl"></i> Location ใหม่</label>
+                        <button onclick="window.app.unlockEdit()" id="btn-user-edit" class="hidden text-sm text-orange-600 font-bold hover:underline bg-orange-50 px-2 py-1 rounded">แก้ไข</button>
+                    </div>
+                    <input type="text" id="inp-new-loc" class="w-full text-5xl font-display font-bold text-center border-b-4 border-slate-200 bg-transparent focus:border-brand-600 outline-none uppercase font-num tracking-wider placeholder-slate-200 py-3 transition-colors h-24" placeholder="SCAN" autocomplete="off">
+                    <div class="text-center mt-3 text-xs text-slate-400 font-medium">แตะเพื่อพิมพ์ หรือยิงบาร์โค้ด</div>
+                </div>
+                <div id="m-feedback-box" class="hidden p-5 rounded-2xl text-base font-bold animate-fade-in shadow-sm"></div>
+                <div class="flex justify-center">
+                     <button onclick="window.app.showEditHistory()" id="btn-view-history" class="text-sm font-bold text-slate-500 flex items-center gap-1 hover:text-brand-700 transition-colors hidden py-2 px-4 bg-slate-100 rounded-lg">
+                        <i class="ph ph-clock-counter-clockwise text-lg"></i> ดูประวัติการแก้ไข
+                    </button>
+                </div>
+                <div id="mode-normal" class="grid grid-cols-3 gap-3 pt-2">
+                    <button onclick="window.app.toggleSplitMode()" class="btn-press flex flex-col items-center justify-center p-3 bg-white border-2 border-purple-100 rounded-2xl text-purple-700 shadow-sm hover:bg-purple-50 h-24">
+                        <i class="ph ph-scissors text-3xl mb-1"></i><span class="text-xs font-bold">แบ่งยอด</span>
+                    </button>
+                    <button onclick="window.app.requestLoc()" class="btn-press flex flex-col items-center justify-center p-3 bg-white border-2 border-amber-100 rounded-2xl text-amber-700 shadow-sm hover:bg-amber-50 h-24">
+                        <i class="ph ph-hand-waving text-3xl mb-1"></i><span class="text-xs font-bold">ขอ Loc</span>
+                    </button>
+                    <button onclick="window.app.openIssueModal()" class="btn-press flex flex-col items-center justify-center p-3 bg-white border-2 border-orange-100 rounded-2xl text-orange-700 shadow-sm hover:bg-orange-50 h-24">
+                        <i class="ph ph-warning-octagon text-3xl mb-1"></i><span class="text-xs font-bold">แจ้งปัญหา</span>
+                    </button>
+                </div>
+                <div id="mode-split" class="hidden bg-purple-50 p-5 rounded-2xl border border-purple-200 space-y-4">
+                    <div class="flex justify-between items-center pb-2 border-b border-purple-200">
+                        <h3 class="font-bold text-purple-900 flex items-center gap-2 text-lg"><i class="ph ph-scissors"></i> แบ่งยอดสินค้า</h3>
+                        <div class="text-sm text-purple-700 font-num"><span id="split-remaining" class="font-bold text-xl">--</span> remaining</div>
+                    </div>
+                    <div id="split-rows" class="space-y-3 max-h-48 overflow-y-auto custom-scroll pr-1"></div>
+                    <button onclick="window.app.addSplitRow()" class="w-full py-3 border-2 border-dashed border-purple-300 text-purple-700 rounded-xl font-bold bg-white/50 hover:bg-white text-sm">+ เพิ่มรายการแบ่ง</button>
+                    <div class="flex gap-3 pt-2">
+                        <button onclick="window.app.toggleSplitMode()" class="px-5 py-3 text-slate-600 font-bold text-base bg-white rounded-xl border border-slate-300">ยกเลิก</button>
+                        <button onclick="window.app.saveSplit()" class="flex-1 py-3 bg-purple-600 text-white rounded-xl font-bold text-base shadow-lg shadow-purple-200">ยืนยันการแบ่ง</button>
+                    </div>
+                </div>
+                <div id="admin-action-area" class="hidden space-y-4 pt-4 border-t border-slate-200">
+                    <p class="text-xs font-bold text-slate-400 uppercase tracking-wider text-center">Admin Controls</p>
+                    <div class="grid grid-cols-2 gap-4">
+                        <button onclick="window.app.adminToggleUrgent()" id="btn-adm-urgent" class="btn-press py-3 rounded-xl border font-bold text-sm flex items-center justify-center gap-2"></button>
+                        <button onclick="window.app.adminCancelIssue()" class="btn-press py-3 rounded-xl border border-slate-200 text-slate-600 bg-white font-bold text-sm hover:bg-slate-50">Reset Status</button>
+                    </div>
+                    <button onclick="window.app.adminReceiveGoods()" class="btn-press w-full bg-emerald-600 text-white py-4 rounded-xl font-bold text-xl shadow-lg shadow-emerald-200 flex items-center justify-center gap-2">
+                        <i class="ph ph-check-fat text-2xl"></i> Confirm & Finish
+                    </button>
+                </div>
+            </div>
+            <div id="modal-footer" class="absolute bottom-0 left-0 right-0 p-5 bg-white border-t border-slate-200 flex gap-4 shadow-[0_-10px_40px_rgba(0,0,0,0.05)] safe-pb">
+                <button id="btn-draft" onclick="window.app.save(false)" class="btn-press flex-1 bg-slate-100 text-slate-700 border border-slate-200 rounded-2xl font-bold h-16 text-base hover:bg-slate-200">บันทึกร่าง</button>
+                <button id="btn-confirm" onclick="window.app.save(true)" class="btn-press flex-[1.5] bg-brand-600 text-white rounded-2xl font-bold h-16 text-xl shadow-lg shadow-brand-200 flex items-center justify-center gap-2 hover:bg-brand-700">
+                    <i class="ph ph-floppy-disk text-2xl"></i> ยืนยัน
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Issue Modal -->
+    <div id="modal-issue" class="fixed inset-0 z-[60] flex items-center justify-center pointer-events-none hidden">
+        <div class="bg-white w-full max-w-sm rounded-3xl shadow-2xl p-6 pointer-events-auto modal-animate mx-4">
+            <h3 class="font-bold text-2xl mb-6 text-center text-slate-800">ระบุปัญหา</h3>
+            <div class="space-y-3">
+                <button onclick="window.app.submitIssue('ของไม่ครบ')" class="w-full p-4 bg-slate-50 border-2 border-slate-100 hover:bg-orange-50 hover:border-orange-200 rounded-2xl font-bold text-lg text-slate-800 text-left flex items-center gap-4 transition-colors"><div class="w-10 h-10 rounded-full bg-orange-100 flex items-center justify-center text-orange-600"><i class="ph ph-minus-circle text-2xl"></i></div> ของไม่ครบ</button>
+                <button onclick="window.app.submitIssue('ของเกิน')" class="w-full p-4 bg-slate-50 border-2 border-slate-100 hover:bg-orange-50 hover:border-orange-200 rounded-2xl font-bold text-lg text-slate-800 text-left flex items-center gap-4 transition-colors"><div class="w-10 h-10 rounded-full bg-orange-100 flex items-center justify-center text-orange-600"><i class="ph ph-plus-circle text-2xl"></i></div> ของเกิน</button>
+                <button onclick="window.app.submitIssue('เสียหาย/Reject')" class="w-full p-4 bg-slate-50 border-2 border-slate-100 hover:bg-red-50 hover:border-red-200 rounded-2xl font-bold text-lg text-slate-800 text-left flex items-center gap-4 transition-colors"><div class="w-10 h-10 rounded-full bg-red-100 flex items-center justify-center text-red-600"><i class="ph ph-prohibit text-2xl"></i></div> สินค้าเสียหาย</button>
+                <button onclick="window.app.closeIssueModal()" class="w-full p-4 mt-2 text-slate-500 font-bold text-lg">ยกเลิก</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Confirm Old Loc Modal -->
+    <div id="modal-confirm-loc" class="fixed inset-0 z-[60] flex items-center justify-center pointer-events-none hidden">
+        <div class="bg-white w-full max-w-xs rounded-3xl shadow-2xl p-6 pointer-events-auto modal-animate mx-4 text-center">
+            <div class="w-20 h-20 bg-blue-100 text-blue-600 rounded-full flex items-center justify-center mx-auto mb-5">
+                <i class="ph ph-map-pin text-4xl"></i>
+            </div>
+            <h3 class="font-bold text-xl mb-2 text-slate-900">ยืนยันใช้ Location เดิม?</h3>
+            <p class="text-base text-slate-600 mb-6">คุณไม่ได้ระบุช่องใหม่ ระบบจะใช้ค่าเดิม</p>
+            <div class="bg-slate-100 rounded-2xl p-4 mb-6 font-bold text-2xl text-slate-900 border border-slate-200" id="conf-old-loc-val">--</div>
+            <div class="flex gap-4">
+                <button onclick="window.app.closeConfirmLoc()" class="flex-1 py-4 bg-white border-2 border-slate-200 rounded-2xl font-bold text-slate-700 text-lg">แก้ไข</button>
+                <button onclick="window.app.confirmSaveOldLoc()" class="flex-1 py-4 bg-brand-600 text-white rounded-2xl font-bold shadow-lg text-lg">ยืนยัน</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Confirm Finish Modal -->
+    <div id="modal-confirm-finish" class="fixed inset-0 z-[60] flex items-center justify-center pointer-events-none hidden">
+        <div class="bg-white w-full max-w-xs rounded-3xl shadow-2xl p-6 pointer-events-auto modal-animate mx-4 text-center">
+            <div class="w-20 h-20 bg-emerald-100 text-emerald-600 rounded-full flex items-center justify-center mx-auto mb-5">
+                <i class="ph ph-check text-4xl"></i>
+            </div>
+            <h3 class="font-bold text-xl mb-2 text-slate-900">ยืนยันจบงาน?</h3>
+            <p class="text-base text-slate-600 mb-6">คุณได้ทำการย้ายสินค้าเรียบร้อยแล้วใช่หรือไม่?</p>
+            <div class="flex gap-4">
+                <button onclick="window.app.closeModal('modal-confirm-finish')" class="flex-1 py-4 bg-white border-2 border-slate-200 rounded-2xl font-bold text-slate-700 text-lg">ยังไม่เสร็จ</button>
+                <button onclick="window.app.confirmFinishJob()" class="flex-1 py-4 bg-emerald-600 text-white rounded-2xl font-bold shadow-lg text-lg">เรียบร้อย</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Confirm Move Modal -->
+    <div id="modal-confirm-move" class="fixed inset-0 z-[70] flex items-center justify-center pointer-events-none hidden">
+        <div class="bg-white w-full max-w-xs rounded-3xl shadow-2xl p-6 pointer-events-auto modal-animate mx-4 text-center">
+            <div class="w-20 h-20 bg-move-100 text-move-600 rounded-full flex items-center justify-center mx-auto mb-5">
+                <i class="ph ph-check text-4xl"></i>
+            </div>
+            <h3 class="font-bold text-xl mb-2 text-slate-900">ยืนยันการย้าย?</h3>
+            <p class="text-base text-slate-600 mb-6">คุณได้ทำการย้ายสินค้าตามรายการนี้เรียบร้อยแล้วใช่หรือไม่?</p>
+            <div class="flex gap-4">
+                <button onclick="window.app.closeModal('modal-confirm-move')" class="flex-1 py-4 bg-white border-2 border-slate-200 rounded-2xl font-bold text-slate-700 text-lg">ยกเลิก</button>
+                <button onclick="window.app.performConfirmMove()" class="flex-1 py-4 bg-move-600 text-white rounded-2xl font-bold shadow-lg text-lg">ยืนยัน</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- History View Modal -->
+    <div id="modal-history-view" class="fixed inset-0 z-[70] flex items-center justify-center pointer-events-none hidden">
+        <div class="bg-white w-full max-w-md rounded-2xl shadow-2xl overflow-hidden pointer-events-auto modal-animate mx-4 h-[60vh] flex flex-col">
+            <div class="p-5 border-b flex justify-between items-center bg-slate-50">
+                <h3 class="font-bold text-lg">ประวัติการแก้ไข</h3>
+                <button onclick="window.app.closeHistoryView()"><i class="ph ph-x text-2xl"></i></button>
+            </div>
+            <div id="history-view-content" class="flex-1 overflow-y-auto p-5 space-y-4 custom-scroll"></div>
+        </div>
+    </div>
+
+    <!-- Settings Modal -->
+    <div id="modal-settings" class="fixed inset-0 z-[60] flex items-center justify-center pointer-events-none hidden">
+        <div class="bg-white w-full max-w-sm rounded-2xl shadow-2xl overflow-hidden pointer-events-auto modal-animate mx-4 flex flex-col max-h-[70vh]">
+            <div class="p-5 border-b bg-slate-900 text-white flex justify-between items-center">
+                <h3 class="font-bold text-lg">Settings</h3>
+                <button onclick="window.app.closeSettings()"><i class="ph ph-x text-2xl"></i></button>
+            </div>
+            <div class="p-5 flex-1 overflow-y-auto space-y-5">
+                <div>
+                    <label class="block text-sm font-bold text-slate-600 mb-2">ADMIN NAME</label>
+                    <input type="text" id="conf-admin-name" class="w-full border-2 rounded-xl p-3 font-bold bg-slate-50 text-lg">
+                </div>
+                <div>
+                    <label class="block text-sm font-bold text-slate-600 mb-2">USERS</label>
+                    <div class="flex gap-2 mb-3">
+                        <input type="text" id="conf-new-user" class="flex-1 border-2 rounded-xl p-3 bg-slate-50 text-lg" placeholder="Add User...">
+                        <button onclick="window.app.confAddUser()" class="bg-brand-600 text-white px-4 rounded-xl font-bold shadow-md text-xl">+</button>
+                    </div>
+                    <div id="conf-user-list" class="space-y-2 max-h-40 overflow-y-auto border-2 rounded-xl p-3 bg-slate-50"></div>
+                </div>
+            </div>
+            <div class="p-5 border-t bg-slate-50">
+                <button onclick="window.app.confSave()" class="w-full bg-emerald-600 text-white py-4 rounded-xl font-bold shadow-md mb-3 text-lg">Save Changes</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Create Top Up Job Modal (Admin) -->
+    <div id="modal-create-topup" class="fixed inset-0 z-[60] flex items-center justify-center pointer-events-none hidden">
+        <div class="bg-white w-full max-w-lg rounded-3xl shadow-2xl overflow-hidden pointer-events-auto modal-animate mx-4 flex flex-col max-h-[90vh]">
+            <div class="p-5 border-b bg-topup-600 text-white flex justify-between items-center">
+                <h3 class="font-bold text-lg flex items-center gap-2"><i class="ph ph-arrow-fat-line-up"></i> สร้างงานเติมสินค้า (Top Up)</h3>
+                <button onclick="window.app.closeCreateTopUpModal()"><i class="ph ph-x text-2xl"></i></button>
+            </div>
+            <div class="p-6 flex-1 overflow-y-auto space-y-4">
+                <div class="grid grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-xs font-bold text-slate-500 uppercase mb-1">เลขที่เอกสาร (Doc No)</label>
+                        <input type="text" id="tp-doc" class="w-full border-2 border-slate-200 rounded-xl p-3 font-bold text-slate-800" placeholder="IJ...">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-slate-500 uppercase mb-1">วันที่ (Date)</label>
+                        <input type="date" id="tp-date" class="w-full border-2 border-slate-200 rounded-xl p-3 font-bold text-slate-500 bg-slate-100" disabled>
+                    </div>
+                </div>
+                <div>
+                    <label class="block text-xs font-bold text-slate-500 uppercase mb-1">รายการสินค้า (Item)</label>
+                    <input type="text" id="tp-item" class="w-full border-2 border-slate-200 rounded-xl p-3 font-bold text-slate-800" placeholder="ชื่อสินค้า...">
+                </div>
+                <div class="grid grid-cols-2 gap-4">
+                    <div class="p-3 bg-red-50 rounded-xl border border-red-100">
+                        <div class="text-xs font-bold text-red-500 mb-2 border-b border-red-200 pb-1">FROM (ต้นทาง)</div>
+                        <input type="text" id="tp-from-loc" class="w-full mb-2 bg-white border border-red-200 rounded-lg p-2 text-sm uppercase" placeholder="Loc">
+                        <input type="text" id="tp-from-batch" class="w-full bg-white border border-red-200 rounded-lg p-2 text-sm uppercase" placeholder="Batch">
+                    </div>
+                    <div class="p-3 bg-teal-50 rounded-xl border border-teal-100">
+                        <div class="text-xs font-bold text-teal-600 mb-2 border-b border-teal-200 pb-1">TO (ปลายทาง)</div>
+                        <input type="text" id="tp-to-loc" class="w-full mb-2 bg-white border border-teal-200 rounded-lg p-2 text-sm uppercase" placeholder="Loc">
+                        <input type="text" id="tp-to-batch" class="w-full bg-white border border-teal-200 rounded-lg p-2 text-sm uppercase" placeholder="Batch">
+                    </div>
+                </div>
+                <div>
+                    <label class="block text-xs font-bold text-slate-500 uppercase mb-1">จำนวน (Qty)</label>
+                    <input type="number" id="tp-qty" class="w-full border-2 border-slate-200 rounded-xl p-3 font-bold text-slate-800 text-2xl text-center" placeholder="0">
+                </div>
+            </div>
+            <div class="p-5 border-t bg-slate-50">
+                <button onclick="window.app.broadcastTopUp()" class="btn-press w-full bg-topup-600 text-white py-3 rounded-xl font-bold shadow-lg text-lg flex items-center justify-center gap-2">
+                    <i class="ph ph-broadcast"></i> ส่งงาน (Broadcast)
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Create Move Modal (New) -->
+    <div id="modal-create-move" class="fixed inset-0 z-[60] flex items-center justify-center pointer-events-none hidden">
+        <div class="bg-white w-full max-w-lg rounded-3xl shadow-2xl overflow-hidden pointer-events-auto modal-animate mx-4 flex flex-col max-h-[90vh]">
+            <div class="p-5 border-b bg-move-600 text-white flex justify-between items-center">
+                <h3 class="font-bold text-lg flex items-center gap-2"><i class="ph ph-arrows-left-right"></i> แจ้งย้ายสินค้า (Move)</h3>
+                <button onclick="window.app.closeCreateMoveModal()"><i class="ph ph-x text-2xl"></i></button>
+            </div>
+            <div class="p-6 flex-1 overflow-y-auto space-y-4">
+                <div class="grid grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-xs font-bold text-slate-500 uppercase mb-1">วันที่ (Date)</label>
+                        <input type="date" id="mv-date" class="w-full border-2 border-slate-200 rounded-xl p-3 font-bold text-slate-500 bg-slate-100" disabled>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-slate-500 uppercase mb-1">WH (คลัง)</label>
+                        <input type="text" id="mv-wh" class="w-full border-2 border-slate-200 rounded-xl p-3 font-bold text-slate-800" placeholder="เช่น W1">
+                    </div>
+                </div>
+                <div>
+                    <label class="block text-xs font-bold text-slate-500 uppercase mb-1">สินค้า (Item)</label>
+                    <input type="text" id="mv-item" class="w-full border-2 border-slate-200 rounded-xl p-3 font-bold text-slate-800" placeholder="รหัสสินค้า / ชื่อสินค้า">
+                </div>
+                <div class="grid grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-xs font-bold text-slate-500 uppercase mb-1">Location เก่า</label>
+                        <input type="text" id="mv-old-loc" class="w-full border-2 border-red-200 rounded-xl p-3 font-bold text-slate-800 uppercase" placeholder="Old Loc">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-slate-500 uppercase mb-1">Location ใหม่</label>
+                        <input type="text" id="mv-new-loc" class="w-full border-2 border-teal-200 rounded-xl p-3 font-bold text-slate-800 uppercase" placeholder="New Loc">
+                    </div>
+                </div>
+                <div>
+                    <label class="block text-xs font-bold text-slate-500 uppercase mb-1">จำนวน (Qty)</label>
+                    <input type="number" id="mv-qty" class="w-full border-2 border-slate-200 rounded-xl p-3 font-bold text-slate-800 text-2xl text-center" placeholder="0">
+                </div>
+                <div>
+                    <label class="block text-xs font-bold text-slate-500 uppercase mb-1">เหตุผลการย้าย</label>
+                    <select id="mv-reason" class="w-full border-2 border-slate-200 rounded-xl p-3 font-bold text-slate-800 bg-white" onchange="window.app.toggleMoveOtherReason()">
+                        <option value="ล้น Location">ล้น Location</option>
+                        <option value="ย้าย Zone">ย้าย Zone</option>
+                        <option value="ติดคาน">ติดคาน</option>
+                        <option value="Other">อื่นๆ (ระบุ)</option>
+                    </select>
+                    <input type="text" id="mv-reason-other" class="w-full mt-2 border-2 border-slate-200 rounded-xl p-3 font-bold text-slate-800 hidden" placeholder="ระบุเหตุผลอื่นๆ...">
+                </div>
+            </div>
+            <div class="p-5 border-t bg-slate-50">
+                <button onclick="window.app.saveMoveRequest()" class="btn-press w-full bg-move-600 text-white py-3 rounded-xl font-bold shadow-lg text-lg flex items-center justify-center gap-2">
+                    <i class="ph ph-floppy-disk"></i> บันทึกแจ้งย้าย
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- View/Confirm Move Modal -->
+    <div id="modal-move-detail" class="fixed inset-0 z-[60] flex items-center justify-center pointer-events-none hidden">
+        <div class="bg-white w-full max-w-sm rounded-3xl shadow-2xl p-6 pointer-events-auto modal-animate mx-4">
+            <div class="flex justify-between items-center mb-4">
+                <h3 class="font-bold text-xl text-slate-900 text-center flex-1">รายละเอียดการย้าย</h3>
+                <button onclick="window.app.closeModal('modal-move-detail')" class="text-slate-400 hover:text-slate-600 p-2">
+                    <i class="ph ph-x text-2xl"></i>
+                </button>
+            </div>
+            <div class="space-y-3 mb-6 bg-slate-50 p-4 rounded-xl border border-slate-200 text-sm">
+                <div class="flex justify-between">
+                    <span class="text-slate-500">สินค้า:</span>
+                    <span class="font-bold text-slate-800" id="md-item">--</span>
+                </div>
+                <div class="flex justify-between">
+                    <span class="text-slate-500">จำนวน:</span>
+                    <span class="font-bold text-slate-800" id="md-qty">--</span>
+                </div>
+                <div class="flex justify-between items-center pt-2 border-t border-slate-200 mt-2">
+                    <div class="text-red-500 font-bold" id="md-from">--</div>
+                    <i class="ph ph-arrow-right text-slate-400"></i>
+                    <div class="text-teal-600 font-bold" id="md-to">--</div>
+                </div>
+                <div class="pt-2 text-xs text-slate-400">
+                    <div>เหตุผล: <span class="text-slate-600 font-bold" id="md-reason">--</span></div>
+                    <div>บันทึกโดย: <span class="text-slate-600" id="md-recorder">--</span></div>
+                </div>
+            </div>
+            <div id="move-action-area" class="flex gap-3">
+                <button onclick="window.app.closeModal('modal-move-detail')" class="flex-1 py-3 bg-white border border-slate-200 rounded-xl font-bold text-slate-600">ปิด</button>
+                <button onclick="window.app.confirmMoveJob()" class="flex-[1.5] py-3 bg-move-600 text-white rounded-xl font-bold shadow-lg">ยืนยันย้ายสินค้า</button>
+            </div>
+            <div id="move-done-area" class="hidden text-center text-emerald-600 font-bold py-2 bg-emerald-50 rounded-xl border border-emerald-100">
+                <i class="ph ph-check-circle text-lg"></i> ย้ายเรียบร้อยแล้ว
+                <div class="text-xs text-emerald-500 font-normal mt-1" id="md-confirmer"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Import Modal -->
+    <div id="modal-import" class="fixed inset-0 z-[60] flex items-center justify-center pointer-events-none hidden">
+        <div class="bg-white w-full max-w-4xl h-[90vh] rounded-2xl shadow-2xl overflow-hidden pointer-events-auto modal-animate mx-4 flex flex-col">
+            <div class="p-4 border-b bg-slate-900 text-white flex justify-between items-center">
+                <h3 class="font-bold flex items-center gap-2"><i class="ph ph-file-csv text-emerald-400"></i> Import Data</h3>
+                <button onclick="window.app.closeImportModal()"><i class="ph ph-x text-lg"></i></button>
+            </div>
+            <div id="import-step-1" class="flex-1 flex flex-col p-6 gap-4">
+                <div class="bg-emerald-50 border border-emerald-200 rounded-xl overflow-hidden">
+                    <div class="bg-emerald-100 px-4 py-2 text-xs font-bold text-emerald-800 uppercase tracking-wider border-b border-emerald-200 flex justify-between items-center">
+                        <span>ลำดับช่องข้อมูล (ตามไฟล์ Excel ของคุณ)</span>
+                        <span class="text-[10px] bg-white px-2 py-0.5 rounded border border-emerald-200">Copy แล้ววางได้เลย</span>
+                    </div>
+                    <div class="grid grid-cols-7 divide-x divide-emerald-200 text-center text-xs font-mono text-slate-700">
+                        <div class="p-2 bg-white"><span class="block font-bold text-slate-900 text-sm">1. เลขที่ PO</span></div>
+                        <div class="p-2 bg-white"><span class="block font-bold text-slate-900 text-sm">2. เลข Item</span></div>
+                        <div class="p-2 bg-white"><span class="block font-bold text-slate-900 text-sm">3. เลข Item รอง</span></div>
+                        <div class="p-2 bg-white"><span class="block font-bold text-slate-900 text-sm">4. Desc (ชื่อ)</span></div>
+                        <div class="p-2 bg-white"><span class="block font-bold text-slate-900 text-sm">5. Qty (จำนวน)</span></div>
+                        <div class="p-2 bg-white"><span class="block font-bold text-slate-900 text-sm">6. Location เดิม</span></div>
+                        <div class="p-2 bg-white bg-purple-50"><span class="block font-bold text-purple-900 text-sm">7. Batch</span></div>
+                    </div>
+                </div>
+                <textarea id="import-area" class="flex-1 w-full p-4 border-2 rounded-xl font-mono text-xs resize-none bg-slate-50 focus:bg-white focus:border-emerald-500 focus:outline-none" placeholder="คลิกที่นี่ แล้วกด Ctrl+V เพื่อวางข้อมูลจาก Excel..."></textarea>
+                <button onclick="window.app.previewImport()" class="btn-press bg-emerald-600 text-white py-3 rounded-xl font-bold shadow-lg text-lg">ตรวจสอบข้อมูล (Preview)</button>
+            </div>
+            <div id="import-step-2" class="hidden flex-1 flex flex-col bg-slate-50">
+                <div class="p-4 bg-white border-b flex justify-between items-center">
+                    <button onclick="window.app.backToPaste()" class="text-slate-500 font-bold px-4 text-lg">ย้อนกลับ</button>
+                    <button onclick="window.app.confirmImport()" class="btn-press bg-emerald-600 text-white px-8 py-3 rounded-xl font-bold shadow-lg text-lg">ยืนยันนำเข้า (Confirm)</button>
+                </div>
+                <div class="flex-1 overflow-y-auto p-4">
+                    <table class="w-full text-left border-collapse bg-white rounded-lg overflow-hidden shadow-sm">
+                        <tbody id="import-preview-body" class="text-xs"></tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Admin Action Modal -->
+    <div id="modal-admin-action" class="fixed inset-0 z-[60] flex items-center justify-center pointer-events-none hidden">
+        <div class="bg-white w-full max-w-xs rounded-2xl shadow-2xl p-6 pointer-events-auto modal-animate mx-4">
+            <h3 class="font-bold text-lg mb-4 text-center">ระบุ Location (Admin)</h3>
+            <input type="text" id="adm-loc-input" class="w-full h-16 border-2 border-brand-100 rounded-xl text-center text-2xl font-bold font-display uppercase mb-4 focus:border-brand-500 focus:outline-none bg-slate-50" placeholder="LOC-XX">
+            <div class="flex gap-3">
+                <button onclick="window.app.closeModal('modal-admin-action')" class="flex-1 py-3 border rounded-xl font-bold">ยกเลิก</button>
+                <button onclick="window.app.saveAdminAction()" class="flex-1 py-3 bg-brand-600 text-white font-bold rounded-xl shadow-lg">บันทึก</button>
+            </div>
+        </div>
+    </div>
+
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/9.22.1/firebase-app.js";
+        import { getAuth, signInAnonymously, onAuthStateChanged, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/9.22.1/firebase-auth.js";
+        import { getFirestore, collection, addDoc, updateDoc, doc, query, orderBy, limit, onSnapshot, setDoc } from "https://www.gstatic.com/firebasejs/9.22.1/firebase-firestore.js";
+
+        // Initialize Firebase
+        const firebaseConfig = JSON.parse(__firebase_config);
+        const app = initializeApp(firebaseConfig);
+        const auth = getAuth(app);
+        const db = getFirestore(app);
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+
+        // --- Confetti Effect Utility ---
+        const fireConfetti = () => {
+            const colors = ['#3b82f6', '#10b981', '#f59e0b', '#ef4444'];
+            for(let i=0; i<30; i++) {
+                const el = document.createElement('div');
+                el.style.position = 'fixed';
+                el.style.left = '50%';
+                el.style.top = '50%';
+                el.style.width = '8px';
+                el.style.height = '8px';
+                el.style.backgroundColor = colors[Math.floor(Math.random()*colors.length)];
+                el.style.borderRadius = '50%';
+                el.style.zIndex = '9999';
+                el.style.pointerEvents = 'none';
+                document.body.appendChild(el);
+                
+                const angle = Math.random() * Math.PI * 2;
+                const velocity = 5 + Math.random() * 10;
+                const tx = Math.cos(angle) * 100 * Math.random();
+                const ty = Math.sin(angle) * 100 * Math.random();
+                
+                el.animate([
+                    { transform: 'translate(0,0) scale(1)', opacity: 1 },
+                    { transform: `translate(${tx}px, ${ty}px) scale(0)`, opacity: 0 }
+                ], { duration: 800, easing: 'cubic-bezier(0, .9, .57, 1)' }).onfinish = () => el.remove();
+            }
+        };
+
+        window.app = {
+            state: {
+                user: null, // Firebase Auth User
+                currentUser: null, // App Name
+                items: [],
+                replenishmentJobs: [],
+                moveJobs: [],
+                history: [],
+                config: { users: ['ต้น', 'แก๊บ', 'แจ็ค', 'เอก', 'พีท', 'ใหม่'], adminName: 'แพท' },
+                currentItem: null,
+                currentMoveItem: null,
+                searchTerm: "",
+                monitorFilter: 'active',
+                historyFilter: 'all',
+                importedItems: [],
+                pendingFinishId: null,
+                searchDebounceTimer: null
+            },
+
+            async init() {
+                this.showLoading(true);
+                // 1. Authenticate with Custom Token (Priority) or Anonymous
+                try {
+                    if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                        await signInWithCustomToken(auth, __initial_auth_token);
+                    } else {
+                        await signInAnonymously(auth);
+                    }
+                } catch (error) {
+                    console.error("Auth Error", error);
+                    this.toast("Connection Failed: " + error.message, "error");
+                }
+
+                // 2. Setup Listeners
+                onAuthStateChanged(auth, (user) => {
+                    if (user) {
+                        this.state.user = user;
+                        this.setupListeners();
+                    }
+                });
+            },
+
+            setupListeners() {
+                if(!this.state.user) return;
+                
+                // Items Listener
+                const itemsRef = collection(db, 'artifacts', appId, 'public', 'data', 'items');
+                onSnapshot(query(itemsRef), (snapshot) => {
+                    this.state.items = snapshot.docs.map(d => ({ ...d.data(), firestoreId: d.id }));
+                    this.refreshCurrentView();
+                    this.showLoading(false);
+                }, (error) => {
+                    console.error("Items Sync Error", error);
+                    this.toast("Sync Error", "error");
+                });
+
+                // TopUp Listener
+                const topupRef = collection(db, 'artifacts', appId, 'public', 'data', 'replenishmentJobs');
+                onSnapshot(query(topupRef), (snapshot) => {
+                    this.state.replenishmentJobs = snapshot.docs.map(d => ({ ...d.data(), firestoreId: d.id }));
+                    this.checkJobAlerts();
+                    if(!document.getElementById('view-topup').classList.contains('hidden')) this.renderTopUpJobs();
+                });
+
+                // Moves Listener
+                const moveRef = collection(db, 'artifacts', appId, 'public', 'data', 'moveJobs');
+                onSnapshot(query(moveRef), (snapshot) => {
+                    this.state.moveJobs = snapshot.docs.map(d => ({ ...d.data(), firestoreId: d.id }));
+                    if(!document.getElementById('view-move').classList.contains('hidden')) this.renderMoveJobs();
+                });
+
+                // History Listener
+                const histRef = collection(db, 'artifacts', appId, 'public', 'data', 'history');
+                // Removed orderBy from query to prevent permission denied errors. Sorting in memory instead.
+                onSnapshot(query(histRef), (snapshot) => {
+                    let historyData = snapshot.docs.map(d => ({ ...d.data(), firestoreId: d.id }));
+                    // Sort in memory
+                    historyData.sort((a, b) => {
+                         if(a.date !== b.date) return b.date.localeCompare(a.date);
+                         return b.time.localeCompare(a.time);
+                    });
+                    this.state.history = historyData.slice(0, 100);
+
+                    if(!document.getElementById('view-history').classList.contains('hidden')) this.renderHistory();
+                    if(!document.getElementById('admin-view-history').classList.contains('hidden')) this.renderAdminHistory();
+                });
+
+                // Settings Listener (Optional)
+                const settingsRef = doc(db, 'artifacts', appId, 'public', 'data', 'settings', 'config');
+                onSnapshot(settingsRef, (doc) => {
+                    if(doc.exists()) {
+                        this.state.config = doc.data();
+                        this.renderLogin();
+                    } else {
+                        // Init defaults if not exists
+                        setDoc(settingsRef, this.state.config);
+                    }
+                });
+            },
+
+            refreshCurrentView() {
+                if(!document.getElementById('view-pending').classList.contains('hidden')) this.renderPending();
+                if(!document.getElementById('view-issues').classList.contains('hidden')) this.renderIssues();
+                if(!document.getElementById('screen-admin').classList.contains('hidden')) {
+                    if(!document.getElementById('admin-view-actions').classList.contains('hidden')) this.renderAdminActions();
+                    if(!document.getElementById('admin-view-monitor').classList.contains('hidden')) this.renderAdminMonitor();
+                }
+            },
+
+            showLoading(show) {
+                const overlay = document.getElementById('loading-overlay');
+                if (show) overlay.classList.remove('hidden'); else overlay.classList.add('hidden');
+            },
+
+            // --- Firestore Operations (Replaces LocalStorage) ---
+            
+            async updateItem(item) {
+                if(!item.firestoreId) return;
+                const ref = doc(db, 'artifacts', appId, 'public', 'data', 'items', item.firestoreId);
+                await updateDoc(ref, item);
+            },
+
+            async addItem(item) {
+                const ref = collection(db, 'artifacts', appId, 'public', 'data', 'items');
+                await addDoc(ref, item);
+            },
+
+            async addHistory(log) {
+                const ref = collection(db, 'artifacts', appId, 'public', 'data', 'history');
+                await addDoc(ref, log);
+            },
+
+            // --- App Logic ---
+
+            checkJobAlerts() {
+                const openJobs = this.state.replenishmentJobs.filter(j => j.status === 'Open');
+                const alertBox = document.getElementById('rider-job-alert');
+                const badge = document.getElementById('badge-topup');
+                
+                if (this.state.currentUser && this.state.currentUser !== 'Admin') {
+                    if (openJobs.length > 0) {
+                        alertBox.classList.remove('hidden');
+                        alertBox.classList.add('flex');
+                        document.getElementById('alert-count').innerText = openJobs.length;
+                        badge.classList.remove('hidden');
+                        badge.innerText = openJobs.length;
+                    } else {
+                        alertBox.classList.add('hidden');
+                        alertBox.classList.remove('flex');
+                        badge.classList.add('hidden');
+                    }
+                } else {
+                    alertBox.classList.add('hidden');
+                    alertBox.classList.remove('flex');
+                }
+            },
+
+            scrollToTopUp() { this.switchTab('topup'); },
+
+            exportData() {
+                if(!this.state.items.length) return this.toast("ไม่มีข้อมูลให้ Export", "error");
+                let csvContent = "data:text/csv;charset=utf-8,\uFEFF";
+                csvContent += "PO,Item Code,Comp/Ref,Description,Qty,Old Loc,New Loc,Batch,Status,User,Time\r\n";
+                this.state.items.forEach(i => {
+                    const row = [
+                        `"${i.po}"`, `"${i.code}"`, `"${i.comp}"`, `"${i.desc.replace(/"/g, '""')}"`,
+                        i.qty, `"${i.oldLoc}"`, `"${i.newLoc}"`, `"${i.batch}"`, i.status,
+                        i.locWrittenBy || i.doneBy || '-', i.importTime
+                    ];
+                    csvContent += row.join(",") + "\r\n";
+                });
+                const encodedUri = encodeURI(csvContent);
+                const link = document.createElement("a");
+                link.setAttribute("href", encodedUri);
+                link.setAttribute("download", `PLAS_WMS_Export_${new Date().toISOString().slice(0,10)}.csv`);
+                document.body.appendChild(link);
+                link.click();
+                document.body.removeChild(link);
+                this.toast("ดาวน์โหลดไฟล์ CSV แล้ว", "success");
+            },
+
+            renderLogin() {
+                const container = document.getElementById('auth-user-list');
+                const users = this.state.config.users || [];
+                container.innerHTML = users.map((u, i) => `
+                    <button onclick="window.app.login('${u}')" class="btn-press bg-slate-800/50 backdrop-blur-md border border-slate-700 text-slate-300 hover:text-white hover:bg-slate-700/80 rounded-2xl h-20 text-xl font-bold flex items-center justify-center gap-3 transition-all shadow-lg" style="animation-delay: ${i*50}ms; animation: slide-up-fade 0.4s forwards;">
+                        <span class="w-10 h-10 rounded-full bg-slate-700 flex items-center justify-center text-sm font-display">${u.charAt(0)}</span>
+                        ${u}
+                    </button>
+                `).join('');
+                document.getElementById('auth-admin-name').innerText = this.state.config.adminName || 'Admin';
+            },
+
+            login(user) {
+                this.state.currentUser = user;
+                document.getElementById('screen-auth').classList.add('hidden');
+                if(user === 'Admin') {
+                    document.getElementById('screen-admin').classList.remove('hidden');
+                    this.switchAdminTab('actions');
+                    this.toast('Welcome back, Admin', 'success');
+                } else {
+                    document.getElementById('screen-user').classList.remove('hidden');
+                    document.getElementById('user-role-display').innerText = `User: ${user}`;
+                    this.switchTab('pending');
+                    this.toast(`ยินดีต้อนรับคุณ ${user}`, 'info');
+                }
+                this.checkJobAlerts();
+            },
+
+            logout() {
+                this.state.currentUser = null;
+                document.getElementById('screen-user').classList.add('hidden');
+                document.getElementById('screen-admin').classList.add('hidden');
+                document.getElementById('screen-auth').classList.remove('hidden');
+                this.toast('Signed out successfully');
+            },
+
+            switchTab(tab) {
+                ['pending', 'topup', 'move', 'issues', 'history'].forEach(t => {
+                    document.getElementById(`view-${t}`).classList.add('hidden');
+                    const btn = document.getElementById(`tab-${t}`);
+                    if (!btn) return;
+                    if(t === tab) {
+                        btn.classList.add('border-brand-600', 'text-brand-700', 'bg-brand-50/50', 'rounded-t-lg');
+                        btn.classList.remove('border-transparent', 'text-slate-500');
+                    } else {
+                        btn.classList.remove('border-brand-600', 'text-brand-700', 'bg-brand-50/50', 'rounded-t-lg');
+                        btn.classList.add('border-transparent', 'text-slate-500');
+                    }
+                });
+                document.getElementById(`view-${tab}`).classList.remove('hidden');
+                
+                const searchCont = document.getElementById('search-container');
+                if(tab === 'history') searchCont.classList.add('hidden');
+                else searchCont.classList.remove('hidden');
+
+                if(tab === 'pending') this.renderPending();
+                else if(tab === 'topup') this.renderTopUpJobs();
+                else if(tab === 'move') this.renderMoveJobs();
+                else if(tab === 'issues') this.renderIssues();
+                else this.renderHistory();
+            },
+
+            openCreateMoveModal() {
+                document.getElementById('mv-date').valueAsDate = new Date();
+                document.getElementById('modal-create-move').classList.remove('hidden');
+            },
+            closeCreateMoveModal() { document.getElementById('modal-create-move').classList.add('hidden'); },
+            toggleMoveOtherReason() {
+                const val = document.getElementById('mv-reason').value;
+                const otherInp = document.getElementById('mv-reason-other');
+                if(val === 'Other') { otherInp.classList.remove('hidden'); otherInp.focus(); } 
+                else { otherInp.classList.add('hidden'); }
+            },
+            
+            async saveMoveRequest() {
+                const wh = document.getElementById('mv-wh').value;
+                const item = document.getElementById('mv-item').value;
+                const oldLoc = document.getElementById('mv-old-loc').value.toUpperCase();
+                const newLoc = document.getElementById('mv-new-loc').value.toUpperCase();
+                const qty = parseInt(document.getElementById('mv-qty').value) || 0;
+                let reason = document.getElementById('mv-reason').value;
+                if(reason === 'Other') reason = document.getElementById('mv-reason-other').value;
+
+                if(!wh || !item || !oldLoc || !newLoc || !qty) return this.toast('กรุณากรอกข้อมูลให้ครบ', 'error');
+
+                const newMove = {
+                    id: Date.now(),
+                    type: 'Move',
+                    date: new Date().toLocaleDateString('th-TH'),
+                    wh: wh, item: item, oldLoc: oldLoc, newLoc: newLoc, qty: qty, reason: reason,
+                    status: 'Pending', recordedBy: this.state.currentUser, confirmedBy: null,
+                    timestamp: new Date().toLocaleTimeString('th-TH'), lastModified: Date.now()
+                };
+
+                const ref = collection(db, 'artifacts', appId, 'public', 'data', 'moveJobs');
+                await addDoc(ref, newMove);
+
+                this.toast('บันทึกแจ้งย้ายสำเร็จ', 'success');
+                this.closeCreateMoveModal();
+                // Clear
+                document.getElementById('mv-wh').value = '';
+                document.getElementById('mv-item').value = '';
+                document.getElementById('mv-old-loc').value = '';
+                document.getElementById('mv-new-loc').value = '';
+                document.getElementById('mv-qty').value = '';
+            },
+
+            renderMoveJobs() {
+                const container = document.getElementById('move-list-container');
+                const sorted = [...this.state.moveJobs].sort((a,b) => (a.status === 'Pending' ? -1 : 1));
+                if(sorted.length === 0) { container.innerHTML = `<div class="text-center text-slate-400 py-8">ยังไม่มีรายการย้าย</div>`; return; }
+                container.innerHTML = sorted.map(m => {
+                    const isPending = m.status === 'Pending';
+                    const statusClass = isPending ? 'bg-orange-100 text-orange-700' : 'bg-emerald-100 text-emerald-700';
+                    const statusText = isPending ? 'รอขนย้าย' : 'ย้ายแล้ว';
+                    return `
+                    <div onclick="window.app.openMoveDetail(${m.id})" class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm relative overflow-hidden cursor-pointer hover:shadow-md transition-all group">
+                        <div class="flex justify-between items-start mb-2">
+                            <span class="text-xs font-bold text-slate-400">${m.date} | ${m.timestamp}</span>
+                            <span class="${statusClass} text-xs font-bold px-2 py-1 rounded">${statusText}</span>
+                        </div>
+                        <div class="font-bold text-slate-800 text-lg mb-1">${m.item}</div>
+                        <div class="flex items-center gap-2 text-sm text-slate-600 mb-2">
+                            <span class="font-bold bg-slate-100 px-2 rounded">Qty: ${m.qty}</span>
+                            <span class="text-xs text-slate-400">(${m.wh})</span>
+                        </div>
+                        <div class="flex justify-between items-center bg-slate-50 p-2 rounded-lg border border-slate-100">
+                            <div class="text-red-500 font-bold">${m.oldLoc}</div>
+                            <i class="ph ph-arrow-right text-slate-300"></i>
+                            <div class="text-teal-600 font-bold">${m.newLoc}</div>
+                        </div>
+                        <div class="mt-2 text-xs text-slate-400 flex justify-between">
+                            <span>เหตุผล: ${m.reason}</span>
+                            <span>โดย: ${m.recordedBy}</span>
+                        </div>
+                    </div>
+                    `;
+                }).join('');
+            },
+
+            openMoveDetail(id) {
+                const move = this.state.moveJobs.find(m => m.id === id);
+                if(!move) return;
+                this.state.currentMoveItem = move;
+                document.getElementById('md-item').innerText = move.item;
+                document.getElementById('md-qty').innerText = move.qty;
+                document.getElementById('md-from').innerText = move.oldLoc;
+                document.getElementById('md-to').innerText = move.newLoc;
+                document.getElementById('md-reason').innerText = move.reason;
+                document.getElementById('md-recorder').innerText = move.recordedBy;
+                const actionArea = document.getElementById('move-action-area');
+                const doneArea = document.getElementById('move-done-area');
+                if(move.status === 'Done') {
+                    actionArea.classList.add('hidden');
+                    doneArea.classList.remove('hidden');
+                    document.getElementById('md-confirmer').innerText = `ยืนยันโดย: ${move.confirmedBy}`;
+                } else {
+                    actionArea.classList.remove('hidden');
+                    doneArea.classList.add('hidden');
+                }
+                document.getElementById('modal-move-detail').classList.remove('hidden');
+            },
+
+            async performConfirmMove() {
+                const move = this.state.currentMoveItem;
+                if(!move || !move.firestoreId) return;
+                
+                const update = { status: 'Done', confirmedBy: this.state.currentUser, lastModified: Date.now() };
+                const ref = doc(db, 'artifacts', appId, 'public', 'data', 'moveJobs', move.firestoreId);
+                await updateDoc(ref, update);
+                
+                // Add History
+                await this.addHistory({
+                    date: new Date().toLocaleDateString('en-CA'),
+                    time: new Date().toLocaleTimeString('th-TH'),
+                    user: this.state.currentUser,
+                    item: move.item, qty: move.qty, loc: `${move.oldLoc} -> ${move.newLoc}`,
+                    action: 'Move' 
+                });
+
+                this.toast('ยืนยันการย้ายเรียบร้อย', 'success');
+                this.closeModal('modal-confirm-move');
+                this.closeModal('modal-move-detail');
+            },
+
+            openCreateTopUpModal() {
+                document.getElementById('tp-date').valueAsDate = new Date();
+                document.getElementById('modal-create-topup').classList.remove('hidden');
+            },
+            closeCreateTopUpModal() { document.getElementById('modal-create-topup').classList.add('hidden'); },
+            
+            async broadcastTopUp() {
+                const docNo = document.getElementById('tp-doc').value;
+                const item = document.getElementById('tp-item').value;
+                const qty = parseInt(document.getElementById('tp-qty').value) || 0;
+                
+                if(!docNo || !item || !qty) return this.toast("กรุณากรอกข้อมูลสำคัญให้ครบ", "error");
+
+                const newJob = {
+                    id: Date.now(),
+                    type: 'TopUp',
+                    docNo: docNo,
+                    date: document.getElementById('tp-date').value,
+                    item: item,
+                    qty: qty,
+                    fromLoc: document.getElementById('tp-from-loc').value.toUpperCase(),
+                    fromBatch: document.getElementById('tp-from-batch').value.toUpperCase(),
+                    toLoc: document.getElementById('tp-to-loc').value.toUpperCase(),
+                    toBatch: document.getElementById('tp-to-batch').value.toUpperCase(),
+                    status: 'Open', assignedTo: null,
+                    timestamp: new Date().toLocaleTimeString('th-TH'),
+                    lastModified: Date.now()
+                };
+
+                const ref = collection(db, 'artifacts', appId, 'public', 'data', 'replenishmentJobs');
+                await addDoc(ref, newJob);
+
+                this.toast("ส่งงาน Top Up แล้ว (Broadcast)", "success");
+                this.closeCreateTopUpModal();
+            },
+
+            async acceptJob(id) {
+                const job = this.state.replenishmentJobs.find(j => j.id === id);
+                if(job && job.firestoreId) {
+                    const ref = doc(db, 'artifacts', appId, 'public', 'data', 'replenishmentJobs', job.firestoreId);
+                    await updateDoc(ref, {
+                        status: 'In Progress',
+                        assignedTo: this.state.currentUser,
+                        startTime: Date.now(),
+                        lastModified: Date.now()
+                    });
+                    this.toast('รับงานแล้ว! เริ่มดำเนินการได้', 'success');
+                }
+            },
+
+            async confirmFinishJob() {
+                const id = this.state.pendingFinishId;
+                if (!id) return;
+                const job = this.state.replenishmentJobs.find(j => j.id === id);
+                if(job && job.firestoreId) {
+                    const finishTime = new Date().toLocaleTimeString('th-TH');
+                    const ref = doc(db, 'artifacts', appId, 'public', 'data', 'replenishmentJobs', job.firestoreId);
+                    await updateDoc(ref, {
+                        status: 'Done',
+                        finishTime: finishTime,
+                        lastModified: Date.now()
+                    });
+
+                    await this.addHistory({
+                        date: new Date().toLocaleDateString('en-CA'),
+                        time: finishTime,
+                        user: this.state.currentUser,
+                        item: job.item, qty: job.qty, loc: `${job.fromLoc} -> ${job.toLoc}`,
+                        action: 'Top Up'
+                    });
+                    this.toast('จบงานเรียบร้อย ขอบคุณครับ!', 'success');
+                }
+                this.closeModal('modal-confirm-finish');
+                this.state.pendingFinishId = null;
+            },
+
+            renderTopUpJobs() {
+                const openContainer = document.getElementById('topup-list-open');
+                const activeContainer = document.getElementById('topup-list-active');
+                
+                const openJobs = this.state.replenishmentJobs.filter(j => j.status === 'Open');
+                const activeJobs = this.state.replenishmentJobs.filter(j => j.status === 'In Progress');
+
+                if (openJobs.length === 0) openContainer.innerHTML = `<div class="col-span-full text-center text-slate-400 py-4">ไม่มีงานใหม่</div>`;
+                else openContainer.innerHTML = openJobs.map(j => `
+                    <div class="bg-white p-4 rounded-xl border-l-4 border-topup-500 shadow-sm relative overflow-hidden group">
+                        <div class="flex justify-between items-start mb-2">
+                            <span class="bg-topup-100 text-topup-700 text-xs font-bold px-2 py-1 rounded">${j.docNo}</span>
+                            <span class="text-xs text-slate-400 font-mono">${j.timestamp}</span>
+                        </div>
+                        <div class="font-bold text-slate-800 text-lg mb-1">${j.item}</div>
+                        <div class="flex justify-between items-center text-sm text-slate-600 mb-3">
+                            <span>Qty: <span class="font-bold text-xl">${j.qty}</span></span>
+                            <div class="text-right">
+                                <div><span class="text-[10px] text-red-400 uppercase">From</span> <b>${j.fromLoc}</b></div>
+                                <div><span class="text-[10px] text-teal-500 uppercase">To</span> <b>${j.toLoc}</b></div>
+                            </div>
+                        </div>
+                        <button onclick="window.app.acceptJob(${j.id})" class="w-full bg-topup-600 text-white font-bold py-2 rounded-lg hover:bg-topup-700 transition shadow-md">
+                            รับงาน (Accept)
+                        </button>
+                    </div>
+                `).join('');
+
+                if (activeJobs.length === 0) activeContainer.innerHTML = `<div class="col-span-full text-center text-slate-400 py-4">ไม่มีงานที่กำลังทำ</div>`;
+                else activeContainer.innerHTML = activeJobs.map(j => {
+                    const isMyJob = j.assignedTo === this.state.currentUser;
+                    const duration = j.startTime ? Math.floor((Date.now() - j.startTime) / 60000) + ' min' : 'Now';
+                    
+                    if (isMyJob) {
+                        return `
+                        <div class="bg-topup-50 p-4 rounded-xl border border-topup-200 shadow-sm">
+                            <div class="flex justify-between items-start mb-2">
+                                <span class="bg-white text-slate-700 text-xs font-bold px-2 py-1 rounded border border-slate-200">${j.docNo}</span>
+                                <div class="animate-pulse flex items-center gap-1 text-topup-600 text-xs font-bold"><div class="w-2 h-2 rounded-full bg-topup-500"></div> กำลังทำ...</div>
+                            </div>
+                            <div class="font-bold text-slate-800 text-lg mb-2">${j.item}</div>
+                            <div class="grid grid-cols-2 gap-2 mb-4 bg-white p-2 rounded-lg border border-slate-100">
+                                <div><div class="text-[10px] text-slate-400 uppercase">หยิบจาก (From)</div><div class="font-bold text-red-500 text-lg">${j.fromLoc}</div></div>
+                                <div class="text-right border-l pl-2"><div class="text-[10px] text-slate-400 uppercase">ไปวางที่ (To)</div><div class="font-bold text-teal-600 text-lg">${j.toLoc}</div></div>
+                            </div>
+                            <button onclick="window.app.finishJob(${j.id})" class="w-full bg-slate-800 text-white font-bold py-3 rounded-xl hover:bg-black transition shadow-lg flex items-center justify-center gap-2">
+                                <i class="ph ph-check-circle text-xl"></i> จบงาน (Finish)
+                            </button>
+                        </div>`;
+                    } else {
+                        return `
+                        <div class="bg-slate-100 p-4 rounded-xl border border-slate-200 shadow-sm opacity-80">
+                            <div class="flex justify-between items-start mb-2">
+                                <span class="bg-white text-slate-500 text-xs font-bold px-2 py-1 rounded border border-slate-200">${j.docNo}</span>
+                                <span class="text-xs font-bold text-orange-500 bg-orange-100 px-2 py-0.5 rounded flex items-center gap-1"><i class="ph ph-lock-key"></i> Locked</span>
+                            </div>
+                            <div class="font-bold text-slate-600 text-lg mb-2">${j.item}</div>
+                            <div class="border-t border-slate-200 pt-3 flex items-center justify-between">
+                                <div class="flex items-center gap-2">
+                                    <div class="w-8 h-8 rounded-full bg-slate-300 flex items-center justify-center text-slate-600 font-bold text-xs">${j.assignedTo.charAt(0)}</div>
+                                    <div class="text-xs font-bold text-slate-700">${j.assignedTo}</div>
+                                </div>
+                                <div class="text-xs font-bold text-topup-600 bg-topup-50 px-2 py-1 rounded-lg border border-topup-100"><i class="ph ph-clock"></i> ${duration}</div>
+                            </div>
+                        </div>`;
+                    }
+                }).join('');
+            },
+
+            // --- Item Logic (Firestore) ---
+            renderPending() {
+                const container = document.getElementById('view-pending');
+                let list = this.state.items.filter(i => i.status !== 'Done' && i.status !== 'Issue' && i.status !== 'Issue Cancelled');
+                if(this.state.searchTerm) {
+                    const t = this.state.searchTerm.toLowerCase();
+                    list = list.filter(i => i.code.toLowerCase().includes(t) || i.desc.toLowerCase().includes(t) || (i.batch && i.batch.toLowerCase().includes(t)));
+                }
+                list.sort((a,b) => b.urgent - a.urgent);
+                document.getElementById('badge-pending').innerText = list.length;
+                if(list.length === 0) { container.innerHTML = this.emptyState('No pending items', 'งานเสร็จหมดแล้ว!'); return; }
+                container.innerHTML = list.map((item, index) => this.cardTemplate(item, index)).join('');
+            },
+
+            renderIssues() {
+                const container = document.getElementById('view-issues');
+                const list = this.state.items.filter(i => i.status === 'Issue' || i.status === 'Issue Cancelled');
+                if(list.length === 0) { container.innerHTML = this.emptyState('No issues', 'ไม่มีรายการแจ้งปัญหา'); return; }
+                container.innerHTML = list.map((item, index) => this.cardTemplate(item, index)).join('');
+            },
+
+            cardTemplate(item, index) {
+                const isUrgent = item.urgent;
+                const hasLoc = !!item.newLoc;
+                let badge = "", border = "border-slate-200";
+                
+                if(item.status === 'Issue') { badge = `<span class="bg-orange-100 text-orange-700 px-3 py-1 rounded-lg text-xs font-bold flex items-center gap-1"><i class="ph ph-warning text-lg"></i> ปัญหา</span>`; border = "border-orange-500 bg-orange-50/20"; }
+                else if(item.status === 'Admin Assigned') { badge = `<span class="bg-blue-100 text-blue-700 px-3 py-1 rounded-lg text-xs font-bold flex items-center gap-1"><i class="ph ph-user-gear text-lg"></i> แอดมินหาให้</span>`; border = "border-blue-500 bg-blue-50/20"; }
+                else if(item.status === 'Edited') { badge = `<span class="bg-amber-100 text-amber-700 px-3 py-1 rounded-lg text-xs font-bold flex items-center gap-1"><i class="ph ph-pencil-simple text-lg"></i> แก้ไขแล้ว</span>`; border = "border-amber-400 bg-amber-50/20"; }
+                else if(item.status === 'Written' || (hasLoc && item.status !== 'Done')) { badge = `<span class="bg-indigo-100 text-indigo-700 px-3 py-1 rounded-lg text-xs font-bold flex items-center gap-1"><i class="ph ph-check text-lg"></i> เขียนแล้ว</span>`; border = "border-indigo-500 bg-indigo-50/20"; }
+
+                const urgentIndicator = isUrgent ? `<div class="absolute -top-1 -right-1 w-4 h-4 bg-red-500 rounded-full animate-ping"></div><div class="absolute -top-1 -right-1 w-4 h-4 bg-red-500 rounded-full border-2 border-white"></div>` : '';
+                const newBadge = item.isNew ? `<div class="absolute top-2 right-2 bg-emerald-500 text-white text-[10px] px-2 py-0.5 rounded-full font-bold shadow-sm animate-pulse z-10">NEW</div>` : '';
+                const importTimeDisplay = item.importTime ? `<div class="text-[10px] text-slate-400 font-medium bg-slate-100 px-2 py-0.5 rounded-md inline-block mb-1 mr-1">⏰ ${item.importTime}</div>` : '';
+                const batchBadge = item.batch ? `<div class="mt-1 inline-block bg-purple-100 text-purple-700 text-[10px] font-bold px-2 py-0.5 rounded border border-purple-200"><i class="ph ph-barcode"></i> Batch: ${item.batch}</div>` : '';
+
+                return `
+                <div onclick="window.app.openModal(${item.id})" class="item-enter relative p-5 rounded-2xl border-2 ${border} shadow-sm hover:shadow-md transition-all cursor-pointer bg-white group min-h-[160px] flex flex-col justify-between" style="animation-delay: ${index * 50}ms">
+                    ${urgentIndicator}
+                    ${newBadge}
+                    <div class="flex justify-between items-start mb-4">
+                        <div class="flex-1 pr-2">
+                            <div class="flex flex-wrap gap-1">${importTimeDisplay}</div>
+                            <div class="font-bold text-2xl text-slate-900 leading-tight group-hover:text-brand-700 transition-colors break-words mt-1">
+                                ${item.code}
+                                <span class="text-sm text-slate-400 font-normal ml-1 inline-block">(${item.comp})</span>
+                            </div>
+                            <div class="text-sm text-slate-500 line-clamp-2 mt-1 font-medium">${item.desc}</div>
+                            ${batchBadge}
+                        </div>
+                        <div class="shrink-0 mt-6">${badge}</div>
+                    </div>
+                    <div class="grid grid-cols-2 gap-3 text-center">
+                        <div class="bg-slate-50 rounded-xl p-3 border border-slate-200">
+                            <div class="text-xs text-slate-500 font-bold uppercase mb-1">จำนวน (Qty)</div>
+                            <div class="font-bold text-brand-700 text-2xl font-num">${item.qty}</div>
+                        </div>
+                        <div class="bg-slate-50 rounded-xl p-3 border border-slate-200 ${hasLoc ? 'bg-brand-50 border-brand-200' : ''}">
+                            <div class="text-xs text-slate-500 font-bold uppercase mb-1">Location</div>
+                            <div class="font-bold ${hasLoc ? 'text-brand-700' : 'text-slate-400'} text-2xl font-num">${item.newLoc || item.oldLoc || '-'}</div>
+                        </div>
+                    </div>
+                    ${item.locWrittenBy ? `<div class="mt-3 text-xs text-slate-400 text-right flex justify-end items-center gap-1 font-bold"><i class="ph ph-user"></i> ${item.locWrittenBy}</div>` : ''}
+                </div>`;
+            },
+
+            async performSave(val, isConfirm) {
+                const item = this.state.currentItem;
+                if(!item || !item.firestoreId) return;
+                
+                const updates = { newLoc: val, lastModified: Date.now() };
+                const isEdit = item.newLoc && item.newLoc !== val;
+
+                if(isEdit) {
+                    updates.editLogs = [...(item.editLogs || []), { old: item.newLoc, new: val, user: this.state.currentUser, time: new Date().toLocaleTimeString('th-TH') }];
+                    updates.status = 'Edited';
+                } else if (isConfirm && !item.status.includes('Admin')) {
+                    updates.status = 'Written';
+                }
+
+                if(isConfirm) {
+                    updates.isNew = false;
+                    updates.locWrittenBy = this.state.currentUser;
+                    await this.updateItem({ ...item, ...updates });
+                    await this.addHistory({
+                        date: new Date().toLocaleDateString('en-CA'),
+                        time: new Date().toLocaleTimeString('th-TH'),
+                        user: this.state.currentUser, item: item.code, qty: item.qty, loc: val, action: 'write'
+                    });
+                    this.toast('บันทึกเรียบร้อย', 'success');
+                    fireConfetti();
+                } else {
+                    await this.updateItem({ ...item, ...updates });
+                    this.toast('บันทึกแบบร่างแล้ว', 'info');
+                }
+                this.closeModal('modal-detail');
+            },
+
+            async adminReceiveGoods() {
+                const item = this.state.currentItem;
+                const val = document.getElementById('inp-new-loc').value.trim().toUpperCase();
+                await this.updateItem({ ...item, newLoc: val, status: 'Done', doneBy: 'Admin', lastModified: Date.now() });
+                await this.addHistory({ date: new Date().toLocaleDateString('en-CA'), time: new Date().toLocaleTimeString('th-TH'), user: this.state.currentUser, item: item.code, qty: item.qty, loc: val || 'N/A', action: 'done' });
+                this.toast('รับสินค้าเข้าเรียบร้อย', 'success');
+                this.closeModal('modal-detail');
+            },
+
+            async saveSplit() {
+                const remaining = parseInt(document.getElementById('split-remaining').innerText);
+                if(remaining < 0) return this.toast('ยอดรวมเกินจำนวนสินค้า', 'error');
+                
+                // 1. Update Current Item
+                if(remaining > 0) {
+                    await this.updateItem({ ...this.state.currentItem, qty: remaining, lastModified: Date.now() });
+                } else {
+                    // Delete original if 0? Better to mark as split/done. For now, keep as 0 qty done.
+                    // Actually, let's delete strictly from pending view logic or set status Done.
+                     const ref = doc(db, 'artifacts', appId, 'public', 'data', 'items', this.state.currentItem.firestoreId);
+                     await updateDoc(ref, { qty: 0, status: 'Done', desc: `${this.state.currentItem.desc} (Split Empty)` });
+                }
+
+                // 2. Add New Items
+                const rows = document.querySelectorAll('#split-rows > div');
+                for(let row of rows) {
+                    const q = parseInt(row.querySelector('.split-qty').value) || 0;
+                    const l = row.querySelector('.split-loc').value.trim().toUpperCase();
+                    if(q > 0) {
+                        await this.addItem({
+                            ...this.state.currentItem,
+                            id: Date.now() + Math.random(), // New ID
+                            firestoreId: null, // Reset
+                            qty: q, newLoc: l, locWrittenBy: l ? this.state.currentUser : null,
+                            desc: `${this.state.currentItem.desc} (Split)`,
+                            status: 'Pending', editLogs: [], lastModified: Date.now()
+                        });
+                        if(l) await this.addHistory({ date: new Date().toLocaleDateString('en-CA'), time: new Date().toLocaleTimeString('th-TH'), user: this.state.currentUser, item: this.state.currentItem.code, qty: q, loc: l, action: 'write' });
+                    }
+                }
+                this.toast('แบ่งยอดและกระจายสินค้าเรียบร้อย', 'success');
+                this.closeModal('modal-detail');
+            },
+            
+            async confirmImport() {
+                const currentTime = new Date().toLocaleTimeString('th-TH', {hour: '2-digit', minute:'2-digit'});
+                const promises = this.state.importedItems.map(item => {
+                    item.importTime = currentTime;
+                    return this.addItem(item);
+                });
+                await Promise.all(promises);
+                this.toast(`Imported ${this.state.importedItems.length} items`, 'success');
+                this.closeImportModal();
+            },
+            
+            // --- UI Helpers ---
+            emptyState(title, sub) {
+                return `<div class="col-span-full flex flex-col items-center justify-center py-16 text-slate-300"><i class="ph ph-tray text-7xl mb-3 opacity-50"></i><div class="font-bold text-slate-500 text-xl">${title}</div><div class="text-sm">${sub}</div></div>`;
+            },
+            toast(msg, type='info') {
+                const container = document.getElementById('toast-container');
+                const el = document.createElement('div');
+                const colors = { success: 'bg-emerald-600', error: 'bg-red-500', info: 'bg-slate-800' };
+                el.className = `flex items-center gap-3 px-6 py-4 rounded-2xl shadow-lg font-bold text-base text-white transform transition-all duration-300 translate-y-[-20px] opacity-0 ${colors[type]}`;
+                el.innerHTML = `<i class="ph ph-info text-2xl"></i> ${msg}`;
+                container.appendChild(el);
+                requestAnimationFrame(() => el.classList.remove('translate-y-[-20px]', 'opacity-0'));
+                setTimeout(() => { el.classList.add('opacity-0', 'translate-y-[-10px]'); setTimeout(() => el.remove(), 300); }, 3000);
+            },
+
+            // --- Other Modals & Logic (Boilerplate connected to Firestore) ---
+            confirmSaveOldLoc() { this.performSave(this.state.currentItem.oldLoc, true); document.getElementById('modal-confirm-loc').classList.add('hidden'); },
+            async submitIssue(reason) { await this.updateItem({ ...this.state.currentItem, status: 'Issue', issueNote: reason, lastModified: Date.now() }); this.closeIssueModal(); this.closeModal('modal-detail'); },
+            async requestLoc() { await this.updateItem({ ...this.state.currentItem, status: 'Waiting Admin', lastModified: Date.now() }); this.closeModal('modal-detail'); },
+            async adminToggleUrgent() { await this.updateItem({ ...this.state.currentItem, urgent: !this.state.currentItem.urgent }); this.openModal(this.state.currentItem.id); },
+            async adminCancelIssue() { await this.updateItem({ ...this.state.currentItem, status: 'Pending', issueNote: null }); this.closeModal('modal-detail'); },
+            async saveAdminAction() { const val = document.getElementById('adm-loc-input').value; if(!val) return; await this.updateItem({ ...this.state.currentItem, newLoc: val, status: 'Admin Assigned' }); document.getElementById('modal-admin-action').classList.add('hidden'); },
+            
+            // Search
+            handleSearch(val) { clearTimeout(this.state.searchDebounceTimer); document.getElementById('inp-search').classList.add('search-loading'); this.state.searchDebounceTimer = setTimeout(() => { this.state.searchTerm = val.trim(); document.getElementById('btn-clear-search').classList.toggle('hidden', !val); this.refreshCurrentView(); document.getElementById('inp-search').classList.remove('search-loading'); }, 300); },
+            clearSearch() { document.getElementById('inp-search').value = ""; this.handleSearch(""); },
+            
+            // Boilerplate
+            openModal(id) { 
+                const item = this.state.items.find(i => i.id === id); 
+                if(!item) return; 
+                this.state.currentItem = item; 
+                // Populate Modal UI (Same as before)
+                document.getElementById('m-item-code').innerHTML = `${item.code} <span class="text-lg text-slate-400 font-normal align-middle">(${item.comp})</span>`;
+                document.getElementById('m-item-desc').innerText = item.desc;
+                document.getElementById('m-item-qty').innerText = item.qty;
+                document.getElementById('m-old-loc').innerText = item.oldLoc || 'No Loc';
+                let poHtml = `${item.po} <span class="text-slate-300 mx-2">|</span> ${item.comp}`;
+                if(item.batch) poHtml += ` <span class="text-slate-300 mx-2">|</span> <span class="text-purple-600 bg-purple-50 px-2 rounded">Batch: ${item.batch}</span>`;
+                document.getElementById('m-item-po').innerHTML = poHtml; document.getElementById('m-item-comp').innerText = '';
+                document.getElementById('inp-new-loc').value = item.newLoc || '';
+                
+                // Logic for UI state (Admin/User/Done/Locked) - Preserved from original
+                const footer = document.getElementById('modal-footer');
+                const userArea = document.getElementById('mode-normal');
+                const adminArea = document.getElementById('admin-action-area');
+                const btnEdit = document.getElementById('btn-user-edit');
+                const feedback = document.getElementById('m-feedback-box');
+                const inp = document.getElementById('inp-new-loc');
+
+                document.getElementById('m-urgent-badge').classList.toggle('hidden', !item.urgent);
+                document.getElementById('btn-view-history').classList.toggle('hidden', !(item.editLogs && item.editLogs.length));
+                document.getElementById('mode-split').classList.add('hidden');
+                feedback.classList.add('hidden');
+                
+                this.toggleBackdrop(true);
+                document.getElementById('modal-detail').classList.remove('hidden');
+
+                if(this.state.currentUser === 'Admin') {
+                    adminArea.classList.remove('hidden'); userArea.classList.add('hidden'); footer.classList.add('hidden'); inp.disabled = false;
+                    const btnUrg = document.getElementById('btn-adm-urgent');
+                    if(item.urgent) { btnUrg.innerText = "ยกเลิกด่วน"; btnUrg.className = "btn-press py-3 rounded-xl border border-red-200 bg-red-50 text-red-600 font-bold text-sm"; }
+                    else { btnUrg.innerText = "ตั้งเป็นงานด่วน"; btnUrg.className = "btn-press py-3 rounded-xl border border-slate-200 bg-white text-slate-600 font-bold text-sm"; }
+                } else {
+                    adminArea.classList.add('hidden'); footer.classList.remove('hidden'); userArea.classList.remove('hidden'); btnEdit.classList.add('hidden');
+                    if(item.status === 'Done') { this.lockInput(true, 'งานจบแล้ว (Completed)', 'emerald'); footer.classList.add('hidden'); userArea.classList.add('hidden'); }
+                    else if (item.newLoc && item.status !== 'Admin Assigned') { 
+                        const msg = item.status === 'Edited' ? `แก้ไขแล้ว: ${item.newLoc}` : `บันทึกแล้ว: ${item.newLoc}`;
+                        this.lockInput(true, msg, item.status === 'Edited' ? 'orange' : 'brand'); btnEdit.classList.remove('hidden'); footer.classList.add('hidden'); userArea.classList.add('hidden');
+                    } else if (item.status === 'Admin Assigned') {
+                        this.lockInput(true, `แอดมินระบุมาให้: ${item.newLoc}`, 'brand'); this.unlockEdit(true);
+                    } else if (item.status === 'Issue') { this.lockInput(true, `แจ้งปัญหา: ${item.issueNote}`, 'orange'); footer.classList.add('hidden'); userArea.classList.add('hidden'); }
+                    else { this.unlockEdit(true); }
+                }
+            },
+            closeModal(id) { document.getElementById(id).classList.add('hidden'); this.toggleBackdrop(false); },
+            toggleBackdrop(show) { document.getElementById('modal-backdrop').classList.toggle('hidden', !show); document.getElementById('modal-backdrop').classList.toggle('opacity-0', !show); },
+            lockInput(isLocked, msg, color) { 
+                const inp = document.getElementById('inp-new-loc'); const fb = document.getElementById('m-feedback-box');
+                inp.disabled = isLocked; inp.parentElement.classList.toggle('opacity-50', isLocked);
+                if(msg) { fb.classList.remove('hidden'); fb.className = `p-4 rounded-xl text-base font-bold text-center shadow-sm bg-${color}-50 text-${color}-700 border border-${color}-100`; fb.innerHTML = msg; }
+            },
+            unlockEdit(isReset) { const inp = document.getElementById('inp-new-loc'); inp.disabled = false; inp.parentElement.classList.remove('opacity-50'); if(!isReset) inp.focus(); document.getElementById('m-feedback-box').classList.add('hidden'); document.getElementById('modal-footer').classList.remove('hidden'); document.getElementById('mode-normal').classList.remove('hidden'); document.getElementById('btn-user-edit').classList.add('hidden'); },
+            
+            // Helpers
+            finishJob(id) { this.state.pendingFinishId = id; document.getElementById('modal-confirm-finish').classList.remove('hidden'); },
+            confirmFinishJob() { /* Logic moved to async function above */ },
+            toggleSplitMode() { /* Same as old logic but resets UI only */ const n = document.getElementById('mode-normal'); const s = document.getElementById('mode-split'); const f = document.getElementById('modal-footer'); if(s.classList.contains('hidden')) { n.classList.add('hidden'); f.classList.add('hidden'); s.classList.remove('hidden'); this.updateSplitCalc(); } else { s.classList.add('hidden'); n.classList.remove('hidden'); f.classList.remove('hidden'); document.getElementById('split-rows').innerHTML = ''; } },
+            updateSplitCalc() { const total = this.state.currentItem.qty; const inputs = document.querySelectorAll('.split-qty'); let sum = 0; inputs.forEach(inp => sum += (parseInt(inp.value) || 0)); const rem = total - sum; document.getElementById('split-remaining').innerText = rem; document.getElementById('split-remaining').parentElement.className = rem < 0 ? "text-sm text-red-600 font-bold" : "text-sm text-emerald-600 font-bold"; },
+            addSplitRow() { const div = document.createElement('div'); div.className = "flex gap-2 items-center animate-fade-in"; div.innerHTML = `<input type="number" class="w-24 border-2 rounded-xl p-3 text-center font-bold split-qty text-lg" placeholder="Qty" oninput="window.app.updateSplitCalc()"><input type="text" class="flex-1 border-2 rounded-xl p-3 font-bold uppercase split-loc text-lg" placeholder="New Loc"><button onclick="this.parentElement.remove(); window.app.updateSplitCalc()" class="text-red-400 p-3"><i class="ph ph-trash text-xl"></i></button>`; document.getElementById('split-rows').appendChild(div); },
+            
+            // View Switchers
+            filterHistory(t) { this.state.historyFilter = t; ['all','receive','topup','move'].forEach(x => { document.getElementById(`h-btn-${x}`).classList.toggle('bg-slate-800', x===t); document.getElementById(`h-btn-${x}`).classList.toggle('text-white', x===t); document.getElementById(`h-btn-${x}`).classList.toggle('bg-white', x!==t); document.getElementById(`h-btn-${x}`).classList.toggle('text-slate-600', x!==t); }); this.renderHistory(); },
+            switchAdminTab(t) { ['actions','monitor','history'].forEach(x => { document.getElementById(`admin-view-${x}`).classList.toggle('hidden', x!==t); document.getElementById(`adm-tab-${x}`).classList.toggle('border-slate-800', x===t); document.getElementById(`adm-tab-${x}`).classList.toggle('border-transparent', x!==t); }); if(t==='actions') this.renderAdminActions(); if(t==='monitor') this.renderAdminMonitor(); if(t==='history') this.renderAdminHistory(); },
+            filterMonitor(s) { this.state.monitorFilter = s; this.renderAdminMonitor(); },
+            
+            // Renderers (Admin) - Using this.state.items which is now live from Firestore
+            renderAdminActions() {
+                const reqs = this.state.items.filter(i => i.status === 'Waiting Admin');
+                const issues = this.state.items.filter(i => i.status === 'Issue');
+                document.getElementById('badge-req').innerText = reqs.length; document.getElementById('badge-issue').innerText = issues.length; document.getElementById('badge-adm-total').innerText = reqs.length + issues.length; document.getElementById('badge-adm-total').classList.toggle('hidden', !reqs.length && !issues.length);
+                document.getElementById('admin-list-req').innerHTML = reqs.length ? reqs.map(i => `<div class="bg-white p-3 rounded-xl border border-amber-100 flex justify-between items-center shadow-sm"><div><div class="font-bold text-slate-800">${i.code}</div><div class="text-xs text-slate-400">${i.desc}</div></div><button onclick="window.app.openAdminActionModal(${i.id})" class="bg-amber-100 text-amber-700 px-3 py-1.5 rounded-lg text-xs font-bold hover:bg-amber-200">ระบุ</button></div>`).join('') : `<div class="text-center text-slate-400 py-10 text-sm">ไม่มีคำขอ</div>`;
+                document.getElementById('admin-list-issue').innerHTML = issues.length ? issues.map(i => `<div class="bg-white p-3 rounded-xl border border-orange-100 flex justify-between items-center shadow-sm"><div><div class="font-bold text-slate-800">${i.code}</div><div class="text-xs text-red-500 font-bold">${i.issueNote}</div></div><button onclick="window.app.openModal(${i.id})" class="bg-orange-100 text-orange-700 px-3 py-1.5 rounded-lg text-xs font-bold hover:bg-orange-200">ตรวจสอบ</button></div>`).join('') : `<div class="text-center text-slate-400 py-10 text-sm">ไม่มีปัญหา</div>`;
+            },
+            renderAdminMonitor() {
+                let list = [...this.state.items];
+                if(this.state.monitorFilter === 'done') list = list.filter(i => i.status === 'Done'); else list = list.filter(i => i.status !== 'Done');
+                document.getElementById('mon-btn-done').className = this.state.monitorFilter === 'done' ? "flex-1 py-2.5 rounded-xl font-bold text-sm bg-white text-emerald-600 shadow-sm border border-slate-200 transition-all" : "flex-1 py-2.5 rounded-xl font-bold text-sm text-slate-500 hover:bg-white hover:shadow-sm transition-all";
+                document.getElementById('mon-btn-active').className = this.state.monitorFilter !== 'done' ? "flex-1 py-2.5 rounded-xl font-bold text-sm bg-white text-brand-600 shadow-sm border border-slate-200 transition-all" : "flex-1 py-2.5 rounded-xl font-bold text-sm text-slate-500 hover:bg-white hover:shadow-sm transition-all";
+                document.getElementById('admin-monitor-container').innerHTML = list.length ? list.map(i => {
+                     let border="border-slate-100", status=`<span class="bg-slate-100 text-slate-500 text-[10px] px-2 py-0.5 rounded font-bold">Pending</span>`;
+                     if(i.urgent) { border="border-red-500 border-l-4"; status+=` <span class="text-red-500 font-bold ml-1">🔥 Urgent</span>`; }
+                     if(i.status==='Done') { status=`<span class="bg-emerald-100 text-emerald-600 text-[10px] px-2 py-0.5 rounded font-bold">Complete</span>`; border="border-emerald-100"; }
+                     else if(i.status==='Issue') status=`<span class="bg-orange-100 text-orange-600 text-[10px] px-2 py-0.5 rounded font-bold">Issue</span>`;
+                     else if(i.newLoc) status=`<span class="bg-indigo-100 text-indigo-600 text-[10px] px-2 py-0.5 rounded font-bold">Written: ${i.newLoc}</span>`;
+                     return `<div onclick="window.app.openModal(${i.id})" class="bg-white p-3 rounded-xl border ${border} shadow-sm flex justify-between items-center cursor-pointer hover:shadow-md transition-all"><div class="min-w-0"><div class="font-bold text-sm text-slate-800">${i.code}</div><div class="text-xs text-slate-400 truncate w-40">${i.desc}</div></div><div class="text-right">${status}<div class="text-[10px] text-slate-400 mt-1">By: ${i.locWrittenBy||i.doneBy||'-'}</div></div></div>`;
+                }).join('') : `<div class="text-center text-slate-400 py-10">ว่างเปล่า</div>`;
+            },
+            renderAdminHistory() {
+                 document.getElementById('admin-history-container').innerHTML = this.state.history.length ? this.state.history.map(h => `<div class="flex justify-between items-center p-3 border-b border-slate-100 last:border-0"><div><div class="text-sm font-bold">${h.item}</div><div class="text-xs text-slate-400">${h.date} ${h.time} by ${h.user}</div></div><div class="text-right"><span class="text-xs font-bold ${h.action.includes('done')?'text-emerald-600':'text-brand-600'} uppercase">${h.action}</span><div class="text-sm font-bold text-slate-800">${h.loc}</div></div></div>`).join('') : `<div class="text-center text-slate-400">No History</div>`;
+            },
+            renderHistory() { /* Same logic using live history */
+                let list = this.state.history.filter(h => h.date === new Date().toLocaleDateString('en-CA')); // Simple filter
+                if (this.state.historyFilter === 'receive') list = list.filter(h => h.action !== 'Top Up' && h.action !== 'Move');
+                if (this.state.historyFilter === 'topup') list = list.filter(h => h.action === 'Top Up');
+                if (this.state.historyFilter === 'move') list = list.filter(h => h.action === 'Move');
+                document.getElementById('history-list-content').innerHTML = list.length ? list.map((h, i) => {
+                    const isMe = h.user === this.state.currentUser;
+                    const actionColor = h.action === 'Top Up' ? 'bg-teal-100 text-teal-700' : (h.action === 'Move' ? 'bg-move-100 text-move-700' : (h.action.includes('done') ? 'bg-emerald-100 text-emerald-700' : (isMe ? 'bg-brand-100 text-brand-700' : 'bg-slate-200 text-slate-600')));
+                    return `<div class="item-enter flex items-center gap-4 p-4 bg-white rounded-2xl shadow-sm border border-slate-200" style="animation-delay: ${i*30}ms"><div class="w-12 h-12 rounded-full ${actionColor} flex items-center justify-center shrink-0 font-bold text-lg border-2 border-white shadow-sm relative">${h.user.charAt(0)}</div><div class="flex-1 min-w-0"><div class="flex justify-between items-baseline"><div class="font-bold text-base text-slate-900 truncate pr-2">${h.item}</div><div class="text-xs text-slate-500 font-bold whitespace-nowrap">${h.time}</div></div><div class="text-sm text-slate-500 flex items-center gap-2"><span class="font-bold ${isMe ? 'text-brand-600' : 'text-slate-600'}">${h.user}</span><span>•</span><span>Qty: ${h.qty}</span></div></div><div class="text-right pl-2 border-l border-slate-100"><div class="text-xs text-slate-400 uppercase font-bold mb-0.5">LOC</div><div class="font-bold text-base font-num text-slate-800 break-all">${h.loc}</div></div></div>`;
+                }).join('') : `<div class="col-span-full flex flex-col items-center justify-center py-16 text-slate-300"><i class="ph ph-tray text-7xl mb-3 opacity-50"></i><div class="font-bold text-slate-500 text-xl">ไม่มีประวัติ</div></div>`;
+            },
+            showEditHistory() {
+                 document.getElementById('history-view-content').innerHTML = this.state.currentItem.editLogs.length ? this.state.currentItem.editLogs.map(l => `<div class="p-4 bg-slate-50 rounded-xl border border-slate-200"><div class="flex justify-between text-sm text-slate-500 mb-2 font-bold"><span>${l.time}</span><span>${l.user}</span></div><div class="flex items-center gap-3 text-base font-bold"><span class="line-through text-slate-400 text-sm">${l.old}</span><i class="ph ph-arrow-right text-sm text-slate-400"></i><span class="text-brand-700 text-lg">${l.new}</span></div></div>`).join('') : `<div class="text-center text-slate-400 py-8 text-lg">ไม่มีประวัติการแก้ไข</div>`;
+                 document.getElementById('modal-history-view').classList.remove('hidden');
+            },
+            closeHistoryView() { document.getElementById('modal-history-view').classList.add('hidden'); },
+            openSettings() { document.getElementById('modal-settings').classList.remove('hidden'); document.getElementById('conf-user-list').innerHTML = (this.state.config.users||[]).map(u => `<div class="flex justify-between items-center p-2 bg-white rounded-lg border border-slate-100 shadow-sm"><span class="font-bold text-slate-700">${u}</span><button onclick="window.app.confRemoveUser('${u}')" class="text-red-400 hover:text-red-600 font-bold px-2">x</button></div>`).join(''); },
+            closeSettings() { document.getElementById('modal-settings').classList.add('hidden'); },
+            async confSave() { this.state.config.adminName = document.getElementById('conf-admin-name').value; await setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'settings', 'config'), this.state.config); window.location.reload(); },
+            async confAddUser() { const v = document.getElementById('conf-new-user').value.trim(); if(v) { this.state.config.users.push(v); document.getElementById('conf-new-user').value=''; this.openSettings(); } },
+            async confRemoveUser(u) { this.state.config.users = this.state.config.users.filter(x => x !== u); this.openSettings(); },
+            openImportModal() { document.getElementById('modal-import').classList.remove('hidden'); }, closeImportModal() { document.getElementById('modal-import').classList.add('hidden'); },
+            backToPaste() { document.getElementById('import-step-1').classList.remove('hidden'); document.getElementById('import-step-2').classList.add('hidden'); },
+            previewImport() { /* Parsing Logic */ const t=document.getElementById('import-area').value; const r=t.split('\n').filter(x=>x.trim()); this.state.importedItems=[]; const tm=new Date().toLocaleTimeString('th-TH',{hour:'2-digit',minute:'2-digit'}); r.forEach((l,i)=>{ const c=l.split('\t'); if(i===0&&(c[0].toLowerCase().includes('po')||c[0].toLowerCase().includes('order')))return; this.state.importedItems.push({ id: Date.now()+i, firestoreId: null, po: c[0]||'-', comp: c[1]||'-', code: c[2]||'Unknown', desc: c[3]?c[3].replace(/"/g,''):'-', qty: parseInt(c[4]?c[4].replace(/,/g,''):0)||0, oldLoc: c[5]||'-', batch: c[6]?c[6].trim():'', newLoc:'', status:'Pending', urgent:false, editLogs:[], isNew:true, importTime:tm, lastModified:Date.now() }); }); if(!this.state.importedItems.length) return this.toast('Format Error','error'); document.getElementById('import-step-1').classList.add('hidden'); document.getElementById('import-step-2').classList.remove('hidden'); document.getElementById('import-preview-body').innerHTML=this.state.importedItems.map(i=>`<tr class="border-b text-sm"><td class="p-2 font-bold">${i.po}</td><td class="p-2 text-brand-600 font-bold">${i.code}</td><td class="p-2">${i.desc}</td><td class="p-2 text-right font-bold">${i.qty}</td></tr>`).join(''); }
+        };
+
+        window.app.init();
+    </script>
+</body>
+</html>
